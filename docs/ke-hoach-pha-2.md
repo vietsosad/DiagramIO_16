@@ -312,7 +312,7 @@ Mỗi bài toán được trình bày theo cùng một khung: bài toán → chi
    WHERE d.id = :id AND v.id = :vid AND v.diagram_id = d.id
    RETURNING d.*;
    ```
-   Giữ khóa dòng và `UNIQUE (diagram_id, version_number)` như pha 1. Snapshot từ 4 xuống 2 SQL, khôi phục từ 6 xuống 3 SQL; `data` chỉ đi lên app một lần để trả response, nên hợp đồng API giữ nguyên.
+   Snapshot từ 4 xuống 2 SQL; khôi phục từ 6 xuống 4 SQL theo số đo C1. Restore gồm câu khóa và kiểm tra quyền, câu tìm phiên bản đích, câu tạo snapshot sao lưu, và câu cập nhật nội dung. Các bước chạy trong cùng một transaction; `data` không được tải lên app để sao chép giữa các bảng và chỉ được đọc khi cần tạo response. Hợp đồng API giữ nguyên.
 4. **Danh sách.** Truy vấn projection không có `data` (record `DiagramSummary` trong domain), luôn có `ORDER BY updated_at DESC, id`; đếm tổng một lần (controller không gọi service hai lần; dùng `count(*) OVER()` hoặc đúng một câu COUNT). Lịch sử phiên bản cũng dùng projection không có `data`. Tùy chọn: phân trang theo con trỏ (`?cursor=`) cho trang sâu, vẫn giữ `page` và `size` cũ.
 5. **Index** (migration mới, ví dụ `V4__phase2_indexes.sql`):
    ```sql
