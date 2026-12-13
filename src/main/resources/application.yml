@@ -135,6 +135,10 @@ diagramio:
       bulkhead: true
       max-concurrent: 0
       max-wait: 1s
+      # Thử nghiệm QA-R1: giới hạn tốc độ hash/matches toàn cụm khi limiter dùng Redis. Mặc định tắt để giữ nguyên B5.
+      rate-limit-enabled: false
+      rate-limit-capacity: 1
+      rate-limit-period: 333ms
 
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-please-change-it-32chars}

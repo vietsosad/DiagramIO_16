@@ -43,6 +43,12 @@ class GlobalExceptionHandlerTest {
             throw new ServiceUnavailableException("Share links cannot be changed right now, please retry");
         }
 
+        @GetMapping("/unavailable-with-delay")
+        void unavailableWithDelay() {
+            throw new ServiceUnavailableException("Password hashing capacity is temporarily exhausted, please retry",
+                    Duration.ofMillis(1500));
+        }
+
         @GetMapping("/too-many")
         void tooMany() {
             throw new TooManyRequestsException("Too many failed login attempts for this account, try again later",
@@ -76,6 +82,14 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.error").value("Service Unavailable"))
                 .andExpect(jsonPath("$.message").value("Share links cannot be changed right now, please retry"))
                 .andExpect(jsonPath("$.path").value("/unavailable"));
+    }
+
+    @Test
+    void serviceUnavailableUsesTheProvidedRetryAfter() throws Exception {
+        mockMvc.perform(get("/unavailable-with-delay"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "2"))
+                .andExpect(jsonPath("$.status").value(503));
     }
 
     @Test

@@ -49,6 +49,7 @@ class AuthServiceTest {
 
     // Bộ băm giả: đếm số lần kiểm tra mật khẩu, và có thể bị cho từ chối như bulkhead đầy
     private int passwordChecks;
+    private int passwordHashes;
     private RuntimeException hasherFailure;
 
     // Runner giả: chạy thẳng khối code, đồng thời ghi lại để kiểm tra transaction được dùng đúng chỗ. Khối code kết
@@ -80,6 +81,10 @@ class AuthServiceTest {
         PasswordHasher passwordHasher = new PasswordHasher() {
             @Override
             public String hash(String rawPassword) {
+                passwordHashes++;
+                if (hasherFailure != null) {
+                    throw hasherFailure;
+                }
                 return "hashed:" + rawPassword;
             }
 
@@ -190,6 +195,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login("nobody@gmail.com", "secret"))
                 .isInstanceOf(UnauthorizedException.class);
+        assertThat(passwordHashes).isEqualTo(1); // hash giả để giữ cùng đường BCrypt khi bật giới hạn toàn cục
     }
 
     @Test
@@ -256,6 +262,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login("nobody@gmail.com", "secret"))
                 .isInstanceOf(TooManyRequestsException.class);
+        assertThat(passwordHashes).isEqualTo(5); // lần thứ sáu bị chặn trước truy vấn và BCrypt
     }
 
     @Test

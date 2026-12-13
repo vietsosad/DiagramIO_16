@@ -92,20 +92,26 @@ public class AuthService {
             throw new TooManyRequestsException("Too many failed login attempts for this account, try again later",
                     attempt.retryAfter());
         }
-        Optional<User> user;
+        Optional<User> candidate;
+        boolean passwordMatches;
         try {
-            // Cùng một thông báo cho sai email và sai mật khẩu, để không lộ email nào đã đăng ký
-            user = userRepository.findByEmail(normalizedEmail)
-                    .filter(u -> passwordHasher.matches(rawPassword, u.passwordHash()));
+            // Luôn làm một phép BCrypt, kể cả email lạ. Ngoài cùng một thông báo 401, điều này giữ cho bộ giới hạn
+            // toàn cục của BCrypt không trả 503 khác nhau theo việc email có tài khoản hay không.
+            candidate = userRepository.findByEmail(normalizedEmail);
+            passwordMatches = candidate.map(user -> passwordHasher.matches(rawPassword, user.passwordHash()))
+                    .orElseGet(() -> {
+                        passwordHasher.hash(rawPassword); // hash giả, không lưu; chỉ cân bằng công việc BCrypt
+                        return false;
+                    });
         } catch (RuntimeException notChecked) {
             rateLimiter.refund(attemptsKey, loginFailureLimit);
             throw notChecked;
         }
-        if (user.isEmpty()) {
+        if (candidate.isEmpty() || !passwordMatches) {
             throw new UnauthorizedException("Invalid email or password");
         }
         rateLimiter.reset(attemptsKey, loginFailureLimit);
-        return issueTokens(user.get(), UUID.randomUUID());
+        return issueTokens(candidate.get(), UUID.randomUUID());
     }
 
     /**

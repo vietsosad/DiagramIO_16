@@ -2,7 +2,7 @@
 # Chạy một ma trận đo trọn vẹn trong một phiên: ghi cấu hình máy, build jar từng cấu hình, tạo CSDL mẫu,
 # chạy mọi phép đo (lặp REPS lần, xen kẽ các cấu hình trong mỗi vòng), cuối cùng tổng hợp báo cáo.
 #
-#   bash bench/kaggle/run_matrix.sh [b12|b3|b4|b4r|b5|b6|b6r|b7|b8|tune|m0|quick]
+#   bash bench/kaggle/run_matrix.sh [b12|b3|b4|b4r|b5|b5r|b6|b6r|b7|b8|tune|m0|quick]
 #
 # b12    C0 (v2.0-m0), C1 (B1, tag v2.1-b1), C2 (B2, cache Caffeine), C3 (B2, Caffeine + Redis): W1, W2, W3 và
 #        EXPLAIN của C0, C1; mỗi phép đo 3 lần, khoảng 6,5-7 giờ trên Kaggle (REPS=2: 4,7 giờ ở phiên 20261126)
@@ -23,6 +23,9 @@
 #        bulkhead mặc định (một nửa số CPU JVM thấy: 1 trên 3 CPU của hệ thống được đo); C5n2: bulkhead 2 (số CPU - 1,
 #        công thức của kế hoạch). Thêm W2 400 req/s ở C4x1 và C5 để thấy chi phí của B5 khi không có bão. Mỗi phép đo
 #        2 lần, khoảng 1,5 giờ
+# b5r    thử giới hạn tốc độ BCrypt để cải thiện QA-R1, so C5 (giới hạn tốc độ tắt) với C5r (1 token mỗi 333 ms,
+#        khoảng 3 phép băm/giây). Cùng một jar, một instance, giới hạn IP/email và bulkhead; W5 và W2 400 req/s;
+#        báo cáo cả p95 W2 lẫn đăng nhập thật thành công/503. Mỗi phép đo 2 lần, khoảng 1 giờ
 # b6     xuất sơ đồ qua hàng đợi và worker riêng (B6): W6 = W2 400 req/s cộng 30 yêu cầu xuất PNG sơ đồ lớn rải trong
 #        10 giây từ giây 60 của pha đo. Một instance sau Nginx ở mọi cấu hình. C6s: vẽ ngay trong request (bản đồng
 #        bộ, cách làm khi chưa có hàng đợi); C6: hàng đợi, 1 worker; C6w2: 2 worker (competing consumers). Worker chạy
@@ -158,6 +161,20 @@ case "$matrix" in
     )
     PROFILE_PLAN=()
     ;;
+  b5r)
+    CONFIGS=(C5 C5r)
+    # So cùng mã nguồn; chỉ C5r bật trần tốc độ BCrypt. Không so với C4x1 vì mục tiêu ở đây là cải thiện B5 hiện tại.
+    real_limits="--diagramio.rate-limit.credentials-per-ip.capacity=20 --diagramio.rate-limit.refresh-per-ip.capacity=60"
+    DEFAULT_ARGS=([C5]="--diagramio.cache.mode=two-level $real_limits"
+                  [C5r]="--diagramio.cache.mode=two-level $real_limits --diagramio.auth.hashing.rate-limit-enabled=true --diagramio.auth.hashing.rate-limit-capacity=1 --diagramio.auth.hashing.rate-limit-period=333ms")
+    DEFAULT_INSTANCES=([C5]=1 [C5r]=1)
+    : "${REPS:=2}" "${SCALE:=1.0}" "${WARMUP:=180}" "${MEASURE:=180}"
+    PLAN=(
+      "w5 fixed 400 WARMUP_RAMP=90 STORM_RATE=100 STORM_AT=60 STORM_DURATION=60"
+      "w2 fixed 400 WARMUP_RAMP=90"
+    )
+    PROFILE_PLAN=()
+    ;;
   b6)
     CONFIGS=(C6s C6 C6w2)
     DEFAULT_ARGS=([C6s]="--diagramio.cache.mode=two-level --diagramio.export.mode=sync"
@@ -283,7 +300,7 @@ case "$matrix" in
     PROFILE_PLAN=("w2 fixed 50 MAX_VUS=100 PRE_VUS=20")
     ;;
   *)
-    die "ma trận không có: $matrix (b12 | b3 | b4 | b4r | b5 | b6 | b6r | b7 | b8 | tune | m0 | quick)"
+    die "ma trận không có: $matrix (b12 | b3 | b4 | b4r | b5 | b5r | b6 | b6r | b7 | b8 | tune | m0 | quick)"
     ;;
 esac
 export WARMUP MEASURE
