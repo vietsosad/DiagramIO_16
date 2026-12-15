@@ -1,6 +1,6 @@
 # ADR-0007: Bảo vệ phần đăng nhập: giới hạn tần suất, bulkhead cho BCrypt, phát hiện refresh token bị dùng lại (B5)
 
-- Trạng thái: Đã triển khai và đo (phiên `b5`, [kết quả](../pha-2/ket-qua.md) mục 9). Hết sụp đổ khi có bão đăng nhập; mức "p95 các endpoint khác tăng không quá 20%" của QA-R1 chưa đạt trên máy 3 CPU (mục Kết quả đo). Mục 3b (trần CPU cho BCrypt, nhắm vào phần còn thiếu đó) đã triển khai, mặc định tắt, chờ số đo của phiên `b5r`
+- Trạng thái: Đã triển khai và đo (phiên `b5`, [kết quả](../pha-2/ket-qua.md) mục 9). Hết sụp đổ khi có bão đăng nhập; mức "p95 các endpoint khác tăng không quá 20%" của QA-R1 chưa đạt trên máy 3 CPU (mục Kết quả đo). Mục 3b (trần CPU cho BCrypt, nhắm vào phần còn thiếu đó) đã triển khai sau pha 2, mặc định tắt, chưa đo trên Kaggle (tùy chọn, ma trận `b5r` để sẵn)
 - Mốc: B5 trong [kế hoạch pha 2](../ke-hoach-pha-2.md)
 - Liên quan: [ADR-0003](0003-cache-hai-tang-etag.md) (Redis, bộ theo dõi Redis, script Lua), [ADR-0005](0005-ra-soat-gia-co-sau-b3.md) (filter đứng trước Spring Security), [ADR-0006](0006-mo-rong-ngang-san-sang.md) (Nginx, nhiều instance), [ADR-0001](0001-phuong-phap-do.md) (phương pháp đo)
 
@@ -140,6 +140,6 @@ Kết luận:
 - **Không tốn gì khi không có bão:** ở W2 400 req/s, p95 13,0 so với 13,5 ms, CPU app 0,67 so với 0,66 nhân, cùng số SQL mỗi request.
 
 Hướng tiếp theo nếu cần giữ các endpoint khác trong mức +20% khi có bão:
-- giới hạn **tốc độ** băm thay vì số phép băm cùng lúc, để phần CPU cho băm nhỏ hơn một nhân: đã làm thành trần CPU ở mục 3b, chờ số đo của phiên `b5r`;
+- giới hạn **tốc độ** băm thay vì số phép băm cùng lúc, để phần CPU cho băm nhỏ hơn một nhân: đã làm thành trần CPU ở mục 3b, mặc định tắt, chưa đo (ma trận `b5r`);
 - tách năng lực đăng nhập ra instance hoặc máy riêng, để bão đăng nhập chỉ đốt CPU của phần đó;
 - thêm CPU cho mỗi instance: cùng một nhân cho băm thì phần còn lại lớn hơn.
