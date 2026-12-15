@@ -325,6 +325,7 @@ def run_metrics(run: Run) -> dict:
                  w5_p95_after=st["windows"]["after"]["p95"], w5_increase=st["increase"],
                  w5_rush_ok=st["rush_ok_share"], w5_checked_per_victim=st["checked_per_victim"],
                  w5_hash_rejected=st.get("hash_rejected"), w5_hash_active_max=st.get("hash_active_max"),
+                 w5_hash_rejected_cpu=st.get("hash_rejected_cpu"), w5_hash_cores=st.get("hash_cores"),
                  w5_slot_before=st.get("slot_median_before"), w5_slot_during=st.get("slot_median_during"),
                  w5_slot_increase=st.get("slot_increase"), w5_sut_busy_during=st.get("sut_busy_during"))
     m["exports"] = export_metrics(run)
@@ -506,6 +507,12 @@ def storm_metrics(run: Run) -> dict | None:
         # Lần đăng nhập cuối của cơn bão có thể kết thúc tới 30 giây sau (hết giờ của k6)
         tail = (at - 5, end + 35)
         st["hash_rejected"] = run.counter_delta("diagramio_password_hashing_rejected_total", tail)
+        # Từ b5r: 503 theo lý do (concurrency: chờ bulkhead quá lâu; cpu: quá trần CPU) và thời gian CPU của các phép
+        # băm; bản cũ không có hai số liệu này
+        st["hash_rejected_cpu"] = run.counter_delta("diagramio_password_hashing_rejected_total", tail,
+                                                    lambda labels: "reason=cpu" in labels.split(";"))
+        hash_cpu = run.counter_delta("diagramio_password_hashing_cpu_seconds_total", storm_window)
+        st["hash_cores"] = hash_cpu / cfg["duration"] if hash_cpu is not None and cfg.get("duration") else None
         for limit in ("ip-credentials", "login-email"):
             st[f"limited_{limit}"] = run.counter_delta(
                 "diagramio_rate_limit_total", tail,
@@ -1160,7 +1167,7 @@ def storm_section(runs: list[dict], configs: list[str], plt, charts_dir: Path) -
              f"khác từ {cfg0['bots']} địa chỉ ({100 * cfg0['stuffing']:.0f}%, giới hạn theo địa chỉ phải chặn), dò "
              f"mật khẩu của {cfg0['victims']} tài khoản, mỗi lần từ một địa chỉ khác ({100 * cfg0['spray']:.0f}%, "
              "giới hạn số lần sai theo email phải chặn), và người dùng thật cùng đăng nhập một lúc, đúng mật khẩu "
-             f"({100 * (1 - cfg0['stuffing'] - cfg0['spray']):.0f}%, chỉ bulkhead của BCrypt giữ CPU lại). "
+             f"({100 * (1 - cfg0['stuffing'] - cfg0['spray']):.0f}%, chỉ bulkhead và trần CPU của BCrypt giữ CPU lại). "
              "Trung vị (min–max) qua các lần lặp.", "",
              f"QA-R1: p95 của các endpoint khác trong lúc bão tăng không quá {100 * QA_R1_LIMIT:.0f}% so với trước "
              "bão; mỗi tài khoản bị chặn sau 5 lần sai.", "",
@@ -1185,7 +1192,8 @@ def storm_section(runs: list[dict], configs: list[str], plt, charts_dir: Path) -
                      f"{fmt(spread([m['storm']['dropped_main'] for m in ms]), 0)} |")
     lines += ["", "Kết quả các lần đăng nhập của cơn bão (tổng mỗi lần chạy, trung vị): 200 thành công, 401 mật khẩu "
               "đã được kiểm tra (tốn một phép băm), 429 bị giới hạn tần suất chặn trước khi băm, 503 bulkhead đầy "
-              "(chờ quá 1 giây), lỗi là 5xx khác hoặc hết giờ.", "",
+              "(chờ quá 1 giây) hoặc quá trần CPU (lượt kế tiếp quá 1 giây, từ chối ngay), lỗi là 5xx khác hoặc hết "
+              "giờ.", "",
               "| Cấu hình | Loại | Số lần | 200 | 401 | 429 | 503 | Lỗi | p95 (ms) |",
               "|---|---|---|---|---|---|---|---|---|"]
     for cfg in configs:
@@ -1199,8 +1207,9 @@ def storm_section(runs: list[dict], configs: list[str], plt, charts_dir: Path) -
                          f"{fmt(k('error'), 0)} | {fmt(k('p95'))} |")
     lines += ["", "| Cấu hình | Lần sai được kiểm tra mỗi tài khoản bị dò | Đăng nhập thật thành công | "
               "p95 đăng nhập thật thành công (ms) | CPU app trước/trong bão (nhân) | CPU bận trước/trong bão | "
-              "Phép băm cùng lúc (tb/max) | 503 của bulkhead | 429 theo địa chỉ / theo email | Đăng nhập bị bỏ (thiếu VU) |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "Phép băm cùng lúc (tb/max) | CPU cho băm trong bão (nhân) | 503: tổng / do trần CPU | "
+              "429 theo địa chỉ / theo email | Đăng nhập bị bỏ (thiếu VU) |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for cfg in configs:
         ms = [m for m in runs if m["config"] == cfg]
         if not ms:
@@ -1213,7 +1222,8 @@ def storm_section(runs: list[dict], configs: list[str], plt, charts_dir: Path) -
                      f"{fmt(g('rush_ok_p95'))} | {fmt(med('cpu_app_before'), 2)} / {fmt(med('cpu_app_during'), 2)} | "
                      f"{fmt(med('sut_busy_before'), 0, '%')} / {fmt(med('sut_busy_during'), 0, '%')} | "
                      f"{fmt(med('hash_active_mean'), 1)} / {fmt(med('hash_active_max'), 0)} | "
-                     f"{fmt(g('hash_rejected'), 0)} | {fmt(med('limited_ip-credentials'), 0)} / "
+                     f"{fmt(g('hash_cores'), 2)} | {fmt(g('hash_rejected'), 0)} / {fmt(med('hash_rejected_cpu'), 0)} | "
+                     f"{fmt(med('limited_ip-credentials'), 0)} / "
                      f"{fmt(med('limited_login-email'), 0)} | {fmt(g('dropped'), 0)} |")
     lines.append("")
     if plt:
@@ -1858,7 +1868,7 @@ def write_summary_csv(session: Path, metrics: list[dict]) -> Path:
               "gc_ms_per_s", "heap_max_mb", "hit_l1", "hit_l2", "hit_token", "sql_per_req", "commits_per_req", "blocks_per_req", "toast_per_req",
               "db_ms_per_req", "checkpoints", "cpu_app_drift", "l2_errors",
               "w5_p95_before", "w5_p95_during", "w5_p95_after", "w5_increase", "w5_rush_ok", "w5_checked_per_victim",
-              "w5_hash_rejected", "w5_hash_active_max", "w5_slot_before", "w5_slot_during", "w5_slot_increase",
+              "w5_hash_rejected", "w5_hash_active_max", "w5_hash_rejected_cpu", "w5_hash_cores", "w5_slot_before", "w5_slot_during", "w5_slot_increase",
               "w5_sut_busy_during",
               "w6_p95_before", "w6_p95_during", "w6_p95_after", "w6_increase", "w6_slot_increase", "w6_done",
               "w6_requested", "w6_duration_p50", "w6_duration_p95", "w6_duration_max", "w6_queued_max", "w6_render_p50",

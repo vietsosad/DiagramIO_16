@@ -848,9 +848,9 @@ Bảng QA cuối cùng của pha 2 là bảng ở [mục 5](#5-đánh-giá-theo-
 
 Pha 2 không còn việc bắt buộc nào. Các việc dưới đây là tùy chọn, xếp theo giá trị của kết quả:
 
-- **Đo lại W7r khi máy còn CPU dư**, để có số cho khởi động lại cuốn chiếu trên `v2.8.1` (mục 13.3). Ví dụ W7r ở 300 req/s, hoặc pha đo dài hơn cả lượt cuốn chiếu (khoảng 600 giây). Bộ đo không cần sửa, chỉ cần một dòng `PLAN` mới: `w7r fixed 300 WARMUP_RAMP=90 MEASURE=600 ROLL_SETTLE=60 ONLY=Cf3h`.
+- **Đo lại W7r khi máy còn CPU dư**, để có số cho khởi động lại cuốn chiếu trên `v2.8.1` (mục 13.3): W7r ở 300 req/s, pha đo 600 giây. Dòng này nằm trong ma trận `b5r`, cùng phiên với trần CPU của B5.
 - **B6: worker trên CPU riêng** (cpuset không dùng chung với API) để kiểm QA-P4. Hạ ưu tiên bằng SCHED_IDLE chưa đủ (mục 10.7).
-- **B5: giới hạn tốc độ băm cho QA-R1.** Nhánh `b5-hash-rate-experiment` có bản thử (`RateLimitedPasswordHasher`, ma trận `b5r`). Bản thử chưa có số đo nên chưa được merge (AGENTS.md: không thêm tối ưu khi chưa đo). Trước khi đo cần cân nhắc hai đánh đổi của nó:
+- **B5: trần CPU cho băm, cho QA-R1.** Mã đã xong, mặc định tắt (tag `v2.9-b5r`, [ADR-0007 mục 3b](../adr/0007-bao-ve-dang-nhap.md#3b-trần-cpu-cho-bcrypt-bổ-sung-sau-phiên-b5)). Mỗi phép băm đặt lượt theo thời gian CPU đo được; lượt quá `max-wait` nhận 503 ngay, kèm `Retry-After` tới lượt kế tiếp. Ma trận `b5r` đo ba mức trần (0,20 / 0,10 / 0,05 số CPU) cùng mốc C5 trong một phiên, kèm lần đo lại W7r ở trên. Cách này thay bản thử ở nhánh `b5-hash-rate-experiment`, nhánh đó không merge vì hai đánh đổi:
   - Mọi lần đăng nhập với email chưa đăng ký cũng tốn một phép BCrypt giả. Đổi lại, nó bịt được việc lộ email qua thời gian phản hồi mà ADR-0007 đã chấp nhận, nhưng trong một cơn bão dò email lạ thì CPU dành cho băm tăng chứ không giảm.
   - Ngân sách băm chung cho cả cụm (khoảng 3 phép mỗi giây), nên kẻ dò từ nhiều địa chỉ có thể làm mọi người dùng thật nhận 503.
 - **B8: gộp các lần sửa cùng một sơ đồ** để vượt khoảng 50 lần sửa mỗi giây (mục 12.4); danh tính khách và presence (ADR-0010).

@@ -2,7 +2,7 @@
 # Chạy một ma trận đo trọn vẹn trong một phiên: ghi cấu hình máy, build jar từng cấu hình, tạo CSDL mẫu,
 # chạy mọi phép đo (lặp REPS lần, xen kẽ các cấu hình trong mỗi vòng), cuối cùng tổng hợp báo cáo.
 #
-#   bash bench/kaggle/run_matrix.sh [b12|b3|b4|b4r|b5|b6|b6r|b7|b8|final|tune|m0|quick]
+#   bash bench/kaggle/run_matrix.sh [b12|b3|b4|b4r|b5|b5r|b6|b6r|b7|b8|final|tune|m0|quick]
 #
 # b12    C0 (v2.0-m0), C1 (B1, tag v2.1-b1), C2 (B2, cache Caffeine), C3 (B2, Caffeine + Redis): W1, W2, W3 và
 #        EXPLAIN của C0, C1; mỗi phép đo 3 lần, khoảng 6,5-7 giờ trên Kaggle (REPS=2: 4,7 giờ ở phiên 20261126)
@@ -23,6 +23,12 @@
 #        bulkhead mặc định (một nửa số CPU JVM thấy: 1 trên 3 CPU của hệ thống được đo); C5n2: bulkhead 2 (số CPU - 1,
 #        công thức của kế hoạch). Thêm W2 400 req/s ở C4x1 và C5 để thấy chi phí của B5 khi không có bão. Mỗi phép đo
 #        2 lần, khoảng 1,5 giờ
+# b5r    trần CPU cho BCrypt (QA-R1, ADR-0007 mục 3b) cộng một lần đo lại W7r khi máy còn CPU dư. W5 như b5, một
+#        instance sau Nginx, giới hạn tần suất thật, bulkhead mặc định (1 phép băm cùng lúc): C5 không có trần CPU (như
+#        b5, mốc trong cùng phiên), C5c20, C5c10, C5c05 có trần 0,20 / 0,10 / 0,05 số CPU JVM thấy (0,6 / 0,3 /
+#        0,15 nhân trên 3 CPU). W7r ở Cf3h (v2.8.1, 3 instance, heap 2 GB mỗi instance) ở 300 thay vì 400 req/s và pha
+#        đo 600 giây: lượt final ở 400 req/s đã bận 96-100% CPU trước khi khởi động lại, JVM vừa khởi động không ấm
+#        được (ket-qua.md mục 13.3). Mỗi phép đo 2 lần, khoảng 1,5 giờ
 # b6     xuất sơ đồ qua hàng đợi và worker riêng (B6): W6 = W2 400 req/s cộng 30 yêu cầu xuất PNG sơ đồ lớn rải trong
 #        10 giây từ giây 60 của pha đo. Một instance sau Nginx ở mọi cấu hình. C6s: vẽ ngay trong request (bản đồng
 #        bộ, cách làm khi chưa có hàng đợi); C6: hàng đợi, 1 worker; C6w2: 2 worker (competing consumers). Worker chạy
@@ -158,6 +164,25 @@ case "$matrix" in
     PLAN=(
       "w5 fixed 400 WARMUP_RAMP=90 STORM_RATE=100 STORM_AT=60 STORM_DURATION=60"
       "w2 fixed 400 WARMUP_RAMP=90 ONLY=C4x1,C5"
+    )
+    PROFILE_PLAN=()
+    ;;
+  b5r)
+    CONFIGS=(C5 C5c20 C5c10 C5c05 Cf3h)
+    DEFAULT_REF=([Cf3h]=v2.8.1)
+    # Cùng jar cho C5*, chỉ khác trần CPU; C5 ghi rõ cpu-share=0 để phiên này đọc lại được dù mặc định có đổi
+    real_limits="--diagramio.rate-limit.credentials-per-ip.capacity=20 --diagramio.rate-limit.refresh-per-ip.capacity=60"
+    DEFAULT_ARGS=([C5]="--diagramio.cache.mode=two-level $real_limits --diagramio.auth.hashing.cpu-share=0"
+                  [C5c20]="--diagramio.cache.mode=two-level $real_limits --diagramio.auth.hashing.cpu-share=0.2"
+                  [C5c10]="--diagramio.cache.mode=two-level $real_limits --diagramio.auth.hashing.cpu-share=0.1"
+                  [C5c05]="--diagramio.cache.mode=two-level $real_limits --diagramio.auth.hashing.cpu-share=0.05"
+                  [Cf3h]="--diagramio.cache.mode=two-level")
+    DEFAULT_INSTANCES=([C5]=1 [C5c20]=1 [C5c10]=1 [C5c05]=1 [Cf3h]=3)
+    DEFAULT_HEAP=([Cf3h]=2g)
+    : "${REPS:=2}" "${SCALE:=1.0}" "${WARMUP:=180}" "${MEASURE:=180}"
+    PLAN=(
+      "w5 fixed 400 WARMUP_RAMP=90 STORM_RATE=100 STORM_AT=60 STORM_DURATION=60 ONLY=C5,C5c20,C5c10,C5c05"
+      "w7r fixed 300 WARMUP_RAMP=90 MEASURE=600 ROLL_SETTLE=60 ONLY=Cf3h"
     )
     PROFILE_PLAN=()
     ;;
@@ -307,7 +332,7 @@ case "$matrix" in
     PROFILE_PLAN=("w2 fixed 50 MAX_VUS=100 PRE_VUS=20")
     ;;
   *)
-    die "ma trận không có: $matrix (b12 | b3 | b4 | b4r | b5 | b6 | b6r | b7 | b8 | final | tune | m0 | quick)"
+    die "ma trận không có: $matrix (b12 | b3 | b4 | b4r | b5 | b5r | b6 | b6r | b7 | b8 | final | tune | m0 | quick)"
     ;;
 esac
 export WARMUP MEASURE

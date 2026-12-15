@@ -46,9 +46,10 @@ public class GlobalExceptionHandler {
                     .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds(tooMany.retryAfter())))
                     .body(body(status, ex.getMessage(), request));
         }
-        if (status == HttpStatus.SERVICE_UNAVAILABLE) {
-            // Sự cố tạm thời: báo client thử lại sau 1 giây
-            return ResponseEntity.status(status).header(HttpHeaders.RETRY_AFTER, "1")
+        if (ex instanceof ServiceUnavailableException unavailable) {
+            // Sự cố tạm thời: báo client thử lại sau thời gian đã biết trước, không biết thì sau 1 giây
+            return ResponseEntity.status(status)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds(unavailable.retryAfter())))
                     .body(body(status, ex.getMessage(), request));
         }
         return build(status, ex.getMessage(), request);

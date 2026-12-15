@@ -102,7 +102,7 @@ flowchart TB
 | `UserRepository`, `RefreshTokenRepository` | `UserRepositoryAdapter`, `RefreshTokenRepositoryAdapter` | Lưu tài khoản và trạng thái token bằng Spring Data JPA |
 | `TransactionRunner` | `TransactionTemplateRunner` | Transaction cho các bước phải nhất quán, như xoay token hoặc sao lưu rồi khôi phục |
 | `RateLimiter` | `MeteredRateLimiter` bọc `LocalRateLimiter` hoặc `RedisRateLimiter` | Đếm lượt theo địa chỉ hoặc email. Khi Redis lỗi, chuyển sang bộ đếm trong JVM |
-| `PasswordHasher` | `BoundedPasswordHasher` bọc `BCryptPasswordHasher` | Giới hạn số phép BCrypt chạy đồng thời trong mỗi JVM |
+| `PasswordHasher` | `BoundedPasswordHasher` bọc `BCryptPasswordHasher` | Giới hạn số phép BCrypt chạy đồng thời trong mỗi JVM; tùy chọn trần CPU trung bình cho băm (`HashingCpuBudget`, ADR-0007 mục 3b) |
 | `ExportJobRepository`, `DiagramRenderer` | `JdbcExportJobRepository`, `FormatRenderer` | Hàng đợi PostgreSQL và render SVG, PNG, PDF, JSON |
 | `DiagramOperationLog` | `DiagramOperationLogAdapter` | Nhật ký thao tác `diagram_ops` (B8): ghi lô cùng transaction với sơ đồ, đọc các lô sau một version |
 | `DiagramEventPublisher` | `DiagramEventBus`, với `RedisDiagramEventChannel` khi có Redis | Sự kiện sau commit (thao tác, nội dung bị thay, xóa, quyền đổi) tới các phiên WebSocket của mọi instance |
@@ -119,7 +119,7 @@ Phía WebSocket nằm ngoài domain:
 
 - **Đọc có cache và ETag.** L1 → L2 → PostgreSQL. Với `If-None-Match`, kiểm tra quyền trước khi so ETag, rồi trả 304 nếu version khớp. [Sơ đồ đọc](../luong-nghiep-vu.md#9-đọc-sơ-đồ-có-cache-và-etag) · [ADR-0003](../adr/0003-cache-hai-tang-etag.md)
 - **Cập nhật theo version.** PostgreSQL quyết định lệnh ghi có khớp version hay không. Cache nhận trạng thái đã commit và thông báo version mới cho các instance khác. [Sơ đồ cập nhật](../luong-nghiep-vu.md#10-cập-nhật-sơ-đồ-và-đồng-bộ-cache) · [ADR-0002](../adr/0002-toi-uu-truy-cap-du-lieu.md) · [ADR-0003](../adr/0003-cache-hai-tang-etag.md)
-- **Đăng nhập.** Giới hạn theo địa chỉ ở filter và theo email trong service. `BoundedPasswordHasher` giới hạn số phép BCrypt đồng thời. [Sơ đồ đăng nhập](../luong-nghiep-vu.md#11-đăng-nhập-khi-có-giới-hạn-tần-suất) · [ADR-0007](../adr/0007-bao-ve-dang-nhap.md)
+- **Đăng nhập.** Giới hạn theo địa chỉ ở filter và theo email trong service. `BoundedPasswordHasher` giới hạn số phép BCrypt đồng thời, và khi bật thì cả phần CPU trung bình dành cho băm. [Sơ đồ đăng nhập](../luong-nghiep-vu.md#11-đăng-nhập-khi-có-giới-hạn-tần-suất) · [ADR-0007](../adr/0007-bao-ve-dang-nhap.md)
 
 ### Tra token chia sẻ và đổi quyền
 
