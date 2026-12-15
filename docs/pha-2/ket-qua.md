@@ -32,6 +32,12 @@
   - PATCH từng thao tác cộng WebSocket không có 409 nào, theo kịp 19,9 lần sửa mỗi giây, lan truyền p95 62-68 ms, mỗi lần sửa gửi 117 byte thay vì khoảng 420 KB.
 
   50 người sửa cùng một sơ đồ thì vượt trần của PATCH: vẫn không có 409 và mọi lần sửa đều xong (48-49 lần mỗi giây), nhưng các lần sửa xếp hàng trên khóa dòng của sơ đồ và lan truyền p95 lên 538-579 ms. Phiên đo tìm ra một lỗi: với 3 instance, khoảng 0,01% sự kiện tới phiên sai thứ tự (không mất gì, client bắt kịp được). Đã sửa ở `v2.8.1`: mỗi instance giao sự kiện của một sơ đồ theo thứ tự version.
+- **Lượt đo tổng cuối: C-final (`v2.8.1`) so với C0 trong cùng một phiên** (mục 13).
+  - **W2:** sức chứa từ 200 lên 600 req/s ở lần lặp 1 (gấp 3). Lần lặp 2 khựng vài giây ở bậc 300 lúc Redis lỗi, nên theo phương pháp chỉ được 200, trung vị 400 (gấp 2). QA-P1 đạt ở cả hai cách đọc.
+  - **W2 ở 400 req/s:** C0 chỉ phục vụ được 264 req/s (p95 5,6 giây), C-final phục vụ đủ với p95 25 ms. Số câu SQL mỗi request giảm từ 2,14 xuống 0,64.
+  - **W3:** p95 từ 171,5 xuống 117,9 ms, lưu phiên bản từ 161,7 xuống 50,9 ms. Tốc độ còn phục vụ kịp từ 30 lên 50-90 req/s.
+  - **W1 (ghi nhiều):** chỉ tăng 2%. Cache hai tầng và Nginx trên cùng 3 CPU dùng hết phần B1 tiết kiệm ở CSDL.
+  - **3 instance:** B8 với 20 người sửa đạt QA-C1 (lan truyền p95 47 ms), không sự kiện nào hụt hay sai thứ tự. Một instance chết vẫn đạt QA-A1 (1-2 lỗi, hồi phục 1-4 giây). Nhưng 3 instance trên 3 CPU ở 400 req/s đã bận 96-100% CPU từ trước sự cố, các JVM không ấm xong được. Vì vậy khởi động lại cuốn chiếu không mất request nào nhưng chậm tới vài giây, và không xong trong cửa sổ đo.
 
 ## 2. Phiên đo
 
@@ -169,14 +175,17 @@ W1 gần như toàn là ghi, nên cache L1 không giúp được (chênh lệch 
 
 | ID | Mục tiêu | Kết quả | Đánh giá |
 |---|---|---|---|
-| QA-P1 | Sức chứa W2 (p95 ≤ 100 ms) ≥ 2 lần C0 | C0 200 → C1 800 req/s; C2, C3 ≥ 800 (bị k6 chặn) | **Đạt** (gấp 4) |
-| QA-P2 | W3: SQL mỗi request giảm ≥ 50%, p95 giảm | C1: SQL −31% (2,19 → 1,52); khối CSDL −84%; p95 156 → 97 ms (lần lặp C0 không quá tải). C2: SQL −58% so với C0 | **Đạt một phần với riêng B1** (số câu lệnh giảm 31%, lượng dữ liệu giảm 84%); B1 cộng B2 đạt |
-| QA-P3 | Danh sách, tìm kiếm p95 ≤ 50 ms, không đọc `data` | W2 400 req/s, C1: 7,6 / 25,7 / 15,0 ms; kế hoạch là quét index, không chạm `data` | **Đạt** |
+| QA-P1 | Sức chứa W2 (p95 ≤ 100 ms) ≥ 2 lần C0 | `b12`: C0 200 → C1 800 req/s; C2, C3 ≥ 800 (bị k6 chặn). Lượt cuối: C0 200 → C-final 600 (lần 1) và 200 (lần 2, khựng ở bậc 300; bỏ bậc khựng thì 500), trung vị 400 | **Đạt**: gấp 2-3 ở lượt cuối, gấp 4 với riêng B1 (mục 13.1) |
+| QA-P2 | W3: SQL mỗi request giảm ≥ 50%, p95 giảm | C1: SQL −31% (2,19 → 1,52); khối CSDL −84%; p95 156 → 97 ms (lần lặp C0 không quá tải). C2: SQL −58% so với C0. Lượt cuối, C-final: SQL −70% (2,17 → 0,65), p95 171,5 → 117,9 ms | **Đạt** với C-final (B1 cộng B2); riêng B1 đạt một phần (số câu lệnh giảm 31%, lượng dữ liệu giảm 84%) |
+| QA-P3 | Danh sách, tìm kiếm p95 ≤ 50 ms, không đọc `data` | W2 400 req/s, C1: 7,6 / 25,7 / 15,0 ms; kế hoạch là quét index, không chạm `data`. Lượt cuối, C-final: danh sách 17,7 ms, danh sách công khai 26,5 ms, tìm kiếm 38,7 ms | **Đạt** |
+| QA-S1 | 1, 2, 3 instance trên W2: throughput không giảm, giải thích được trần CPU | `b4`: sức chứa 800 (1 instance), 700 (2), 600-700 (3); ở 400 req/s CPU app +38% (2) và +69% (3). Lượt cuối: 3 instance bận 96-100% CPU ở 400 req/s | **Không đạt trên một máy, giải thích được**: trần là 3 CPU dùng chung, mỗi JVM thêm JIT, GC, L1 riêng (mục 8.2, 13.3) |
+| QA-A1 | W7 (một instance chết đột ngột): lỗi < 1%, hồi phục < 10 giây | `b4`: mất 1 request, ổn định lại sau 1 giây. Lượt cuối (`v2.8.1`): 1-2 POST 5xx trên khoảng 48.000 request của cửa sổ sự cố, 1-4 giây | **Đạt**. Khởi động lại cuốn chiếu (W7r) không mất request, nhưng chỉ giữ được độ trễ khi máy còn CPU cho JVM đang ấm (mục 13.3) |
 | QA-R1 | W5 (bão đăng nhập): p95 các endpoint khác tăng ≤ 20%; chặn sau 5 lần sai mỗi email | C5: đúng 5 lần sai được kiểm tra mỗi tài khoản; p95 16 → 31 ms (+106%), không lỗi. Không có B5: p95 15 ms → 10,5 s, 0,5% lỗi | **Đạt một phần**: chặn đúng 5 lần; p95 tăng gấp đôi thay vì sụp đổ, chưa tới mức 20% (mục 9.2) |
 | QA-P4 | W6 (30 yêu cầu xuất PNG sơ đồ lớn trong 10 giây): p95 các endpoint khác tăng ≤ 20%, 100% job xong | `b6`: C6 p95 +64%, 30/30 file; `b6r`: C6 +94%, C6i (1 worker SCHED_IDLE) +29% (đạt 1/2 lượt), C6w2i +84%; cả ba 30/30 file mỗi lượt. C6s đồng bộ: +2.040%, 20/30 file, app hết heap | **Đạt một phần**: mọi job hàng đợi xong, nhưng không cấu hình nào đạt ổn định ngưỡng p95 20% trên CPU dùng chung (mục 10.5, 10.7) |
 | QA-ST1 | 1.000 sơ đồ × 50 phiên bản (mỗi lần sửa ~2%) kèm khôi phục, mục tiêu giảm dung lượng ≥ 50% | Kaggle WH: C6 550,7 MB → C7 468,0 MB (−15,0%), C7z 548,3 MB (−0,4%). C7 và C7z dùng lại nội dung cho 9.000 bản sao lưu. | **Không đạt.** Bản trùng chiếm 15,3% số phiên bản. Khử trùng lặp nguyên khối chỉ gộp các bản trùng hệt. [Mục 11.2](#112-dung-lượng-qa-st1) |
-| QA-C1 | W4 (mỗi người sửa một phần tử khác nhau): 409 gần bằng 0, lan truyền p95 ≤ 200 ms | Phiên cuối `v2.8.1`, 3 instance: 20 người, 0% 409, lan truyền p95 47 ms; 50 người, 0% 409, p95 232 ms và tải k6 chạm 0,87 CPU. Không thấy hụt/sai thứ tự ở client; server held 14, missed/late 0. | **Đạt tại tải mục tiêu 20 người; không đạt ngưỡng độ trễ ở tải stress 50 người.** Xem mục 13.4. |
-| QA-M1 | Domain không import thư viện mới; `ArchitectureTest` xanh | Xanh ở mọi commit | **Đạt** |
+| QA-C1 | W4, 20 người cùng sửa (mỗi người một phần tử): 409 gần bằng 0, lan truyền p95 ≤ 200 ms | `b8`: 0% 409, lan truyền p95 62-68 ms ở 1 và 3 instance; cách cũ 88% 409, 2,7 giây. Lượt cuối (`v2.8.1`, 3 instance): 0% 409, 47 ms, không version nào hụt hay sai thứ tự. 50 người: 0% 409, 232 ms (`b8`: 538-579 ms) | **Đạt** ở 20 người, kịch bản của QA; 50 người vượt trần khóa dòng của một sơ đồ (mục 12.4, 13.4) |
+| QA-SEC1 | Thu hồi link ở instance A, dùng token ở instance B ngay sau đó: request đầu tiên bị từ chối | `TwoInstanceCacheE2eTest`: hai instance dùng chung Redis, request đầu tiên ở B sau khi thu hồi ở A bị từ chối, và phiên WebSocket của link đó ở B bị đóng. Chạy ở mọi lần CI | **Đạt** (100%, kiểm bằng test, không phải phép đo tải) |
+| QA-M1 | Domain không import thư viện mới; `ArchitectureTest` xanh | Xanh ở mọi commit, kể cả các luật thêm cho B6 (Java2D, PDFBox, driver PostgreSQL) và B8 (STOMP, WebSocket) | **Đạt** |
 
 Số câu lệnh của W3 chỉ giảm 31% ở B1 vì mỗi lần mở sơ đồ vẫn cần một câu đọc nội dung. B1 bỏ các lần đọc thừa và lượng dữ liệu đi kèm, không bỏ được chính lần đọc đó; việc đó thuộc về B2 (cache), và cộng cả hai thì số câu lệnh giảm 58%.
 
@@ -364,7 +373,10 @@ Báo cáo của bộ đo cũng được sửa. "Ổn định lại" thay cho "h�
 
 Ma trận `b4r` (tag `v2.4.1`) dựng sẵn để đo lại cả ba chỗ sửa nhưng không chạy riêng:
 - Chỗ sửa 1 (body trong bộ nhớ Nginx) được kiểm lại ở phiên `b5`, vì cấu hình C4x1 của phiên đó trùng với C4x1 của `b4` (mục 9.5): không còn cảnh báo file tạm nào, p99 từ 54 xuống 35-44 ms.
-- Chỗ sửa 2 (chờ JVM ấm) và 3 (heap riêng) được kiểm tra ở W7r cuối trên 3 instance, mỗi heap 2 GiB và thời gian settle 60 giây. Không mất request, nhưng phép đo không đạt tiêu chí ổn định lại trước khi hết cửa sổ; xem mục 13.3. GC không ghi nhận Full GC/evacuation failure. Do k6 và Redis đều có cảnh báo trong pha đo, dữ liệu chưa đủ để khẳng định cấu hình restart đạt SLO.
+- Chỗ sửa 2 (chờ JVM ấm) và 3 (heap riêng) được kiểm ở lượt cuối, W7 và W7r trên 3 instance (`v2.8.1`), mỗi instance heap 2 GB, chờ 60 giây sau readiness (mục 13.3):
+  - Heap riêng: không còn Full GC hay evacuation failure.
+  - Chờ JVM ấm: chạy đúng, và W7r không mất request nào.
+  - Nhưng 3 instance trên 3 CPU dùng chung đã bận 96-100% CPU ở 400 req/s từ trước sự cố, các JVM không ấm xong được, và instance khởi động lại mất 59-166 giây mới sẵn sàng. Lượt cuốn chiếu vì thế không xong trong pha đo 420 giây và p99 lên tới vài giây. Phép đo này không cho số về độ trễ khi khởi động lại cuốn chiếu ở một máy còn CPU dư.
 
 ## 9. B5: bảo vệ phần đăng nhập (phiên `b5`)
 
@@ -698,63 +710,131 @@ Kiểm chứng trên máy dev: `CollaborationOrderingE2eTest` chạy hai instanc
 
 ## 13. Lượt đo tổng cuối C0 → C-final
 
-Phiên Kaggle [`20261213-135759-final`](../../bench/results/20261213-135759-final/report.md) so C0 (`v2.0-m0`, `15f2356`) với C-final (`v2.8.1`, `62115a8`) cùng máy, dữ liệu và phiên chạy. C-final một instance (`Cf`) dùng cache `two-level`, heap 2 GiB, pool 12; Cf3h dùng 3 instance sau Nginx, mỗi heap 2 GiB, pool 4. Máy có 4 vCPU; CPU 0–2 dành cho hệ thống đo, CPU 3 cho k6. Ma trận có W1–W3, W3 sau migration V8, W4 ở 3 instance, W7 sự cố và W7r khởi động cuốn chiếu. Bản đầy đủ gồm manifest, cấu hình, CSV, flame graph và biểu đồ nằm trong thư mục phiên.
+Phiên Kaggle [`20261213-135759-final`](../../bench/results/20261213-135759-final/report.md) đo C0 và C-final trên cùng máy, cùng dữ liệu, xen kẽ trong một phiên (máy và dữ liệu như mục 2). Mỗi phép đo 2 lần, warm-up 180 giây, đo 180 giây (W7r đo 420 giây).
+
+| Cấu hình | Mã | Bố trí | Dùng cho |
+|---|---|---|---|
+| C0 | `v2.0-m0` (`15f2356`) | 1 instance nghe thẳng cổng API, pool 12 (mặc định là 10; đặt 12 để mọi cấu hình có cùng tổng số kết nối) | W1, W2, W3 |
+| Cf | `v2.8.1` (`62115a8`) | 1 instance sau Nginx, cache `two-level`, heap 2 GB, pool 12 | W1, W2, W3 |
+| Cf3h | `v2.8.1` (`62115a8`) | 3 instance sau Nginx, cache `two-level`, heap 2 GB mỗi instance, pool 4 mỗi instance | W4, W7, W7r |
+
+C-final của phần hiệu năng là một instance. Trên một máy, thêm instance không thêm CPU mà chỉ thêm chi phí (mục 8.2), nên so C0 với 3 instance là so với một cấu hình tệ hơn có chủ đích. Cf vẫn chạy sau Nginx và với cache hai tầng như khi triển khai nhiều instance, nên chi phí của hai thứ đó nằm trong số đo. Cf3h chỉ dùng cho những gì cần nhiều instance: sẵn sàng (W7, W7r) và thứ tự sự kiện giữa các instance (W4).
 
 ### 13.1 So sánh C0 → C-final
 
-| Kịch bản / chỉ số | C0 | C-final | Đọc kết quả |
+| Kịch bản, chỉ số | C0 | C-final (Cf) | Ghi chú |
 |---|---:|---:|---|
-| W1, 50 VU: throughput | 909 req/s | 929 req/s | +2%; p95 127,7 → 119,5 ms |
-| W2, sức chứa SLO (p95 ≤100 ms, lỗi <1%) | 200 req/s | 400 req/s (lặp 200–600) | Trung vị tăng 2×; hai lần lặp phân tán và k6 gần giới hạn ở lượt sức chứa |
-| W2, tải cố định 400: throughput | 264 req/s | 400 req/s | C0 quá tải ở cả hai lần (271/400 và 256/400), nên p95 5.644,5 ms so với 25,4 ms không phải so sánh cùng mức phục vụ |
-| W2, SQL/request ở tải cố định 400 | 2,14–2,15 | 0,64–0,65 | Giảm khoảng 70%; C-final cache L1 86%, L2 27%, token 80% |
-| W3, 20 req/s: p95 toàn request | 171,5 ms | 117,9 ms | Giảm 31%; vẫn cao hơn ngưỡng 100 ms |
-| W3, p95 lưu phiên bản | 161,7 ms | 50,9 ms | Đo trên C-final sau migration V8; SQL/request 2,17 → 0,65 |
-| W3, SLO p95 ≤100 ms | Không đạt ở 10 req/s | Đạt 10 req/s | C-final không đạt ở 30 req/s (p95 118,1 ms) |
+| W2, sức chứa với p95 ≤ 100 ms (2 lần lặp) | 200, 200 req/s | **600**, 200 req/s (trung vị 400) | Lần 2 khựng vài giây ở bậc 300, các bậc 400 và 500 sau đó vẫn đạt (dưới đây) |
+| W2 400 req/s: throughput, p95 | 264 req/s (quá tải), 5.644 ms | 400 req/s, **25,4 ms** | C0 không theo kịp, p95 của nó là thời gian xếp hàng |
+| W2 400 req/s: SQL, khối CSDL mỗi request | 2,14; 864 | **0,64; 113** | Trúng L1 86%, L2 27%, cache token 80%; 3,0% request nhận 304 |
+| W2 400 req/s: CPU app, PostgreSQL (nhân) | 1,09; 1,86 (quá tải) | 0,84; 0,44 | Cf thêm Nginx 0,14, Redis 0,05 |
+| W1, 50 VU, ghi nhiều: throughput, p95 | 909 req/s, 127,7 ms | 929 req/s, 119,5 ms | +2% (giải thích dưới) |
+| W3 20 req/s: p95 mọi thao tác; lưu phiên bản | 171,5 ms; 161,7 ms | **117,9 ms; 50,9 ms** | p95 của PUT 1 MB là 177,5 ms, nên p95 chung vẫn trên 100 ms |
+| W3 20 req/s: SQL, khối TOAST mỗi request | 2,17; 89 | 0,65; 56 | |
+| W3: tốc độ còn phục vụ kịp (2 lần lặp) | 30, 30 req/s | **90, 50 req/s** | Với p95 ≤ 100 ms chỉ lần 1 của Cf đạt (10 req/s): ngưỡng này không hợp với W3 (mục 14) |
+| Byte mỗi phiên bản thêm vào, W1 / W2 / W3 | | −45% / −31% / −39% | B7 dùng lại nội dung có sẵn (bản sao lưu khi khôi phục, lần lưu không đổi gì). Không phải kịch bản của QA-ST1 (WH) |
 
-Không suy rộng kết quả theo phần trăm ngoài các cấu hình và tải trên. Phiên C0 W2 cố định 400 đã quá tải; phép so p95 vì vậy thể hiện chênh lệch khi C0 xếp hàng, không phải chênh lệch độ trễ ở một điểm tải cả hai đều xử lý đủ.
+![Sức chứa W2](../../bench/results/20261213-135759-final/charts/capacity_w2.png)
+
+**Sức chứa W2: QA-P1 đạt ở cả hai cách đọc.**
+- Lần 1, C-final giữ p95 91,3 ms ở 600 req/s và vượt ở 700 (p95 135 ms): gấp 3 C0. k6 không phải nút thắt ở hai bậc quyết định này (0,66 và 0,74 CPU). Nút thắt là 3 CPU của hệ thống được đo: ở 700 req/s app dùng 1,36 nhân, PostgreSQL 0,89, cộng Nginx và Redis.
+- Lần 2 khựng ở bậc 300: chỉ đạt 274,5 req/s, p95 381 ms. Ở bậc đó CPU app là 1,14 nhân và PostgreSQL 0,52, trong khi lần 1 cùng bậc chỉ cần 0,73 và 0,33. Lần chạy có 14 lệnh Redis lỗi trong pha đo. Lệnh Redis lỗi thì L2 tạm tắt, mất heartbeat thì L1 bị bỏ (ADR-0003), và PostgreSQL phải làm thêm, khớp với số đo. Phiên không lưu `prom.csv` nên không xác định được đúng thời điểm của các lỗi đó.
+- Các bậc sau vẫn đạt: 400 req/s (p95 37 ms), 500 (p95 53 ms); 600 thì vượt (142 ms). Theo phương pháp, bậc lỗi đầu tiên chặn các bậc sau, nên lần 2 tính 200 và trung vị là 400, gấp 2 C0. Bỏ riêng bậc khựng thì lần 2 được 500, gấp 2,5.
+
+**So với các phiên trước.** Cf được 600 req/s, thấp hơn C4x1 của `b4` (700-800 req/s, cũng một instance sau Nginx với cache hai tầng). Ở 400 req/s:
+- CPU app của Cf là 0,82-0,86 nhân, của C4x1 0,57-0,60 (+45%);
+- k6 chạy cùng kịch bản W2 (mã W2 không đổi từ `b4`) cũng dùng nhiều hơn 33% (0,47 so với 0,35 nhân). k6 là tiến trình đối chứng, nên máy ảo của phiên này chậm hơn khoảng một phần ba.
+
+Phần còn lại, khoảng 10% mỗi request, không tách được khỏi nhiễu giữa hai phiên. Vì vậy C0 chỉ được so với C-final trong cùng phiên (ADR-0001).
+
+**W1 chỉ tăng 2%: cache hai tầng và Nginx dùng hết phần B1 tiết kiệm ở CSDL.** Cả hai cấu hình đều dùng hết 3 CPU (C0: app 1,77 + PostgreSQL 0,96 = 2,73 nhân; Cf: 1,72 + 0,72 + Redis 0,09 + Nginx 0,17 = 2,70 nhân) và hết pool (11,5-11,6 trên 12 kết nối, tới 36-38 request chờ).
+- Các cải tiến vẫn có tác dụng trên W1: số câu SQL mỗi request giảm từ 3,33 xuống 1,50 và CPU PostgreSQL giảm 25% (B1); p95 của lần mở link chia sẻ giảm từ 119,7 xuống 20,6 ms (B3).
+- Nhưng mỗi lần ghi của Cf tốn thêm phần ghi Redis và tin hủy L1 của cache hai tầng, một chặng Nginx, và GC tăng từ 1,6 lên 4,6 ms mỗi giây. Tính cả hệ thống được đo, mỗi request tốn 3,0 ms CPU ở C0 và 2,9 ms ở Cf.
+- Phiên `b12` đã đo đúng hiện tượng này. C1 (không cache) và C2 (cache trong JVM) tốn 2,0-2,4 ms CPU mỗi request W1. C3 (hai tầng, một instance) tốn 2,8-2,9 ms, và W1 của C3 chậm hơn C2 18% (mục 4.4). C-final trên W1 ngang C3.
+
+Với một instance, `local` rẻ hơn cho các lần ghi. `two-level` là thứ cần khi chạy nhiều instance (B4), nên vẫn là cấu hình C-final.
 
 ### 13.2 B7 sau migration V8
 
-W3 cuối chạy trên schema đã áp dụng migrations V4–V9; p95 snapshot là 50,9 ms, thấp hơn 60,2 ms ở C7 trong phiên b7. Đây là các phiên/môi trường riêng, vì vậy chỉ là kiểm tra xu hướng sau sửa, không cô lập tác động của V8. Trong phiên cuối, tổng migration V4–V9 mất 81,1 giây và app sẵn sàng sau 101,7 giây. Không thể quy thời gian hay mức tăng dung lượng migration cho riêng V8: template chuyển 604,7 → 650,3 MB ở `diagram_versions + diagram_contents`, tổng CSDL 1.074 → 1.183,2 MB qua cả chuỗi migration.
+- **Lưu phiên bản**, p95 trên W3:
+  - phiên `b7`: 47,0 ms trước B7 (C6), 60,2 ms với B7 trước V8 (C7);
+  - phiên này, sau V8: 50,9 ms.
 
-### 13.3 B4: khởi động cuốn chiếu và heap riêng
+  Đây là số của hai phiên khác nhau, nên chỉ cho thấy xu hướng: sau V8, lưu phiên bản trở về gần mức trước B7. Điều đó khớp với nguyên nhân đã chỉ ra ở mục 11.3: CSDL không còn phải băm các sơ đồ ghi trước B7.
+- **Migration trên CSDL mẫu.** V4-V9 chạy liền nhau trong 81,1 giây, và app sẵn sàng sau 101,7 giây.
+  - Bảng phiên bản (`diagram_versions` cộng `diagram_contents`) từ 604,7 lên 650,3 MB, đúng như V7 ở phiên `b7` (mục 11.4). V8 không chạm hai bảng này.
+  - Phần của V8 là viết lại mọi dòng `diagrams`: bảng này từ 463,5 lên 526,5 MB (+13,6%), khớp với ước lượng khoảng 12% dòng chết ở ADR-0009, cho tới khi autovacuum dọn.
+  - V7 đo riêng ở `b7` mất 46,9 giây trên cùng dữ liệu. Vậy V4-V6, V8 và V9 cộng lại mất khoảng 34 giây; ADR-0009 ước riêng V8 khoảng 25 giây trên máy dev.
+- **Dung lượng.** QA-ST1 (WH) không được đo lại. Trên W1-W3, mỗi phiên bản thêm vào nhỏ hơn C0 31-45%, vì bản sao lưu khi khôi phục và lần lưu không đổi gì dùng lại nội dung đã có.
 
-W7 trên Cf3h ở 400 req/s có 1 và 2 lỗi POST 5xx trong hai lần chạy (1/71.803 và 2/71.560 request theo bảng timeline; đều dưới 0,01%). Trong cửa sổ sự cố, tương ứng là 1/48.205 và 2/47.947 request (báo cáo làm tròn thành 0,00%); hệ thống ổn định lại sau 1 và 4 giây, nên QA-A1 đạt ngưỡng lỗi <1% và hồi phục <10 giây. Lệnh Redis lỗi chỉ xuất hiện trước pha đo. W7r không có lỗi request hay 409 trong hai lần chạy, nhưng **không trở lại trạng thái ổn định trong cửa sổ đo**: 123 và 153 giây không đạt tiêu chí ổn định. p95 trung vị là 657,8 ms (183,7–1.131,8), p99 2.292 ms (773–3.811), p99 tệ nhất quan sát được 12,994 s. k6 đạt 0,81/0,89 CPU và Redis L2 có 37/79 lỗi trong pha đo, nên không thể quy toàn bộ đuôi trễ cho riêng restart. Log GC không ghi nhận Full GC hay evacuation failure; ba JVM có heap riêng 2 GiB theo cấu hình.
+### 13.3 Sẵn sàng trên 3 instance (W7, W7r)
 
-Kết quả này chứng minh không rơi request trong lần chạy, nhưng không chứng minh được khởi động cuốn chiếu đáp ứng mục tiêu phục hồi ổn định trong thời gian đo. Đây là giới hạn còn lại của kiểm chứng B4 trên máy Kaggle này; không diễn giải nó thành QA-S1 đạt. QA-S1 về sức chứa nhiều instance vẫn không đạt trên một máy dùng chung 3 CPU, như kết quả B4 trước đó.
+| Lần chạy | Sự cố | Lỗi 5xx trong cửa sổ sự cố | Giây xấu | Ổn định lại | Khởi động (s) | p99 trước / lớn nhất (ms) |
+|---|---|---|---|---|---|---|
+| W7 r1 | `kill -9`, 60 giây sau bật lại | 1 POST / 48.205 | 6 | 1 s | 59 | 79 / 266 |
+| W7 r2 | như trên | 2 POST / 47.947 | 10 | 4 s | 65 | 148 / 1.339 |
+| W7r r1 | khởi động lại cuốn chiếu, chờ 60 s | 0 / 138.562 | 123 | không tính được | 66, 82, 86 | 83 / 5.023 |
+| W7r r2 | như trên | 0 / 133.883 | 153 | không tính được | 166, 120, 20 | 163 / 12.994 |
+
+**W7 đạt QA-A1.** Lỗi dưới 0,01% và hồi phục sau 1-4 giây. Như ở `b4`, chỉ các POST đang chạy trên instance bị giết là mất.
+
+**W7r không mất request nào nhưng chịu những giây rất chậm.** "Ổn định lại" đếm từ lúc instance cuối nhận lại traffic, mà điều đó xảy ra ở giây 435,8 và 510,0, sau khi pha đo 420 giây đã hết. Vì vậy chỉ số này không tính được, chứ không phải đã tính ra và không đạt.
+
+**Vì sao: hệ thống đã bão hòa CPU trước khi có sự cố.** Số liệu trong 60 giây trước sự kiện đầu tiên, 400 req/s:
+
+| | `b4` C4x3 (W7, W7r) | Cf3h (W7, W7r) |
+|---|---|---|
+| CPU app, cả 3 instance (nhân) | 1,09-1,27 | 2,16-2,25 |
+| CPU 0-2 bận | 57-64% | 96-100% |
+| CPU k6 mỗi request (đối chứng) | 0,90-0,94 ms | 1,17-1,29 ms |
+
+- **Lúc đầu cả hai phiên giống nhau.** Mỗi JVM dùng khoảng 0,8 nhân ngay từ nửa phút đầu của warm-up, khi tải mới khoảng 50 req/s: đó là JIT biên dịch các đường code vừa nóng.
+- **Ở `b4`, phần này xong sau khoảng 150-210 giây.** CPU app rơi về 1,0-1,3 nhân cho cả ba instance.
+- **Ở phiên này nó không bao giờ xong.** CPU 0-2 bận 96-100% suốt warm-up và pha đo, CPU app giữ 2,1-2,3 nhân. Luồng biên dịch tranh CPU với chính các request; mã chưa được tối ưu thì tốn CPU hơn, nên không có lúc nào CPU rảnh để JIT làm xong.
+  - Lần chạy flame graph của Cf (`Cf_w2_fixed400_rprof`, một instance) cũng bị báo cáo đánh dấu là JVM chưa ấm: sau bốn phút chạy, luồng biên dịch C2 vẫn chiếm 0,41 nhân.
+  - Có cả bằng chứng chiều ngược lại. Ở W7r, khi instance thứ nhất ra khỏi Nginx, hai instance còn lại phục vụ cùng 400 req/s mà sau khoảng một phút chỉ còn dùng 0,95-1,0 nhân: có CPU rảnh thì chúng ấm xong.
+- **Hệ quả cho khởi động lại.** Instance khởi động lại phải ấm trên CPU đã bão hòa. Readiness mất 59-65 giây ở W7 và 66-166 giây ở W7r, so với 31-35 giây ở `b4`. Instance cuối của W7r lần 2 chỉ mất 20 giây, vì lúc đó k6 đã dừng.
+  - Pha đo 420 giây đủ cho ba lần khởi động khoảng 35 giây như ở `b4`, mỗi lần chờ thêm 60 giây. Với 66-166 giây mỗi lần khởi động thì không đủ.
+  - Lỗi Redis trong pha đo (37 và 79 lệnh) và k6 dùng 0,81-0,89 CPU là các hệ quả khác của cùng một máy bão hòa, không phải nguyên nhân riêng.
+
+Phiên này bão hòa còn `b4` thì không, vì hai lý do mà phép đo không tách riêng được: máy ảo chậm hơn (k6 tốn thêm khoảng một phần ba mỗi request), và `v2.8.1` có nhiều mã cần biên dịch hơn `v2.4` (B5-B8).
+
+Hai chỗ sửa của B4 thì kiểm được:
+- Heap riêng 2 GB mỗi instance: theo người chạy phiên, log GC (không lưu vào repo) không có Full GC hay evacuation failure như ở `b4` với heap 682 MB.
+- Chờ JVM ấm (60 giây sau readiness): đã chạy đúng.
+
+Kết luận vận hành: chỉ khởi động lại cuốn chiếu khi máy còn đủ CPU cho một JVM đang ấm, khoảng một nhân trong 2-3 phút. 3 instance dùng chung 3 CPU ở 400 req/s không còn chỗ đó. Khi triển khai thật, mỗi instance có CPU riêng (ADR-0006). Đo lại W7r cần một tải mà CPU còn dư (ví dụ 300 req/s), hoặc pha đo dài hơn cả lượt cuốn chiếu.
 
 ### 13.4 W4: kiểm tra lại thứ tự sự kiện trên 3 instance
 
-Trên Cf3h, bản `v2.8.1`, 20 người đạt 19,9 lần sửa/giây, 0% 409, ACK p95 48 ms và lan truyền p95 47 ms; QA-C1 đạt. 50 người đạt 49,6 lần sửa/giây, 0% 409 nhưng ACK p95 270 ms và lan truyền p95 232 ms; QA-C1 không đạt ngưỡng 200 ms ở tải stress. Lượt 50 người bỏ 6 và 86 nhịp sửa do người dùng trước đó chưa xong; k6 đạt 0,92–0,94 CPU theo kiểm tra từng lượt (giá trị tổng hợp 0,87), nên tải generator có thể góp phần giới hạn thông lượng.
+Cf3h, `v2.8.1`:
 
-Không thấy client gap/order error ở cả hai mức. Với 50 người, EventSequencer ghi nhận held 14 (12–17), missed 0, late 0, queue full 0; lỗi publish Redis bằng 0. Điều này xác nhận bản sửa đã giữ sự kiện đến đúng thứ tự trong ma trận cuối, đồng thời không xóa kết quả QA-C1 không đạt ở mức 50.
+| Người sửa | Sửa xong/giây | 409 | Xác nhận p95 | Lan truyền p95 / p99 | Client: version hụt / sai thứ tự | Server: chờ thứ tự / bỏ qua / tới muộn | QA-C1 |
+|---|---|---|---|---|---|---|---|
+| 20 | 19,9 | 0% | 48 ms | **47** / 68 ms | 0 / 0 | 0 / 0 / 0 | **đạt** |
+| 50 | 49,6 | 0% | 270 ms | 232 / 564 ms | 0 / 0 | 14 / 0 / 0 | không đạt |
+
+- **Bản sửa thứ tự sự kiện đứng vững.** Ở phiên `b8`, ba trong bốn lượt C8x3 có 13-100 version hụt; phiên này không lượt nào hụt hay sai thứ tự. Ở 50 người sửa, server phải giữ 14 sự kiện (12-17) chờ version trước nó, và mọi sự kiện được giữ đều tới đủ trước hạn 100 ms (không bỏ qua, không tới muộn). Không lần publish lên Redis nào lỗi, hàng đợi không lần nào đầy. Version của sơ đồ tăng đúng bằng số lần sửa xong ở cả 4 lượt.
+- **QA-C1 đạt ở 20 người sửa**, đúng kịch bản của QA.
+- **50 người sửa vẫn vượt trần khóa dòng** (mục 12.4). Lan truyền p95 là 232 ms, so với 538-579 ms ở `b8`; phiên này không có thay đổi nào nhắm vào đó. Gần bão hòa, hai lần lặp có thể chênh nhau rất xa (`b8`, C8: 279 và 796 ms), và k6 ở đây dùng tới 0,92-0,94 CPU (bỏ 6 và 86 lượt sửa vì lượt trước của cùng người chưa xong). Vì vậy không coi đây là cải thiện.
 
 ### 13.5 Bảng QA sau lượt cuối
 
-| QA | Kết luận sau số đo cuối |
-|---|---|
-| QA-P1 | Đạt: sức chứa W2 tăng từ 200 lên 400 req/s theo trung vị; độ phân tán và tải k6 gần ngưỡng cần được nêu kèm. |
-| QA-P2 | Đạt một phần: W3 p95 giảm 31%, snapshot sau V8 giảm so với lần b7, nhưng W3 toàn request vẫn 117,9 ms ở 20 req/s và chỉ đạt SLO tới 10 req/s. |
-| QA-P3 | Đạt theo phép đo B1 hiện có; không được đo lại thành mục tiêu riêng trong ma trận cuối. |
-| QA-S1 | Không đạt trên một máy; nhiều instance chia sẻ 3 CPU không tăng sức chứa. |
-| QA-A1 | Đạt cho kill -9 trong W7: 1–2 lỗi POST 5xx trong mỗi lượt (dưới 0,01%; tỷ lệ cửa sổ sự cố làm tròn 0,00%), hồi phục 1–4 giây. W7r không lỗi request nhưng không ổn định lại trong thời gian đo. |
-| QA-R1 | Đạt một phần: giới hạn đăng nhập chặn đúng, nhưng p95 khi bão tăng hơn mục tiêu +20% theo phép đo B5. |
-| QA-P4 | Đạt một phần: hàng đợi hoàn tất job, p95 vẫn tăng 64% khi worker chung CPU với API. |
-| QA-ST1 | Không đạt: WH chỉ giảm 15%, dưới mục tiêu 50%; chưa có phép đo WH mới trong ma trận cuối. |
-| QA-C1 | Đạt ở 20 người (47 ms lan truyền); không đạt ở 50 người (232 ms). Kiểm tra thứ tự sự kiện v2.8.1 không ghi nhận gap/missed/late. |
-| QA-SEC1, QA-M1 | Đạt theo kiểm thử và các phép đo trước; không phải chỉ tiêu tải được chạy lại trong ma trận cuối. |
+Bảng QA cuối cùng của pha 2 là bảng ở [mục 5](#5-đánh-giá-theo-thuộc-tính-chất-lượng), đã cập nhật theo lượt đo này.
 
-### 13.6 Giới hạn phép đo cuối
+### 13.6 Giới hạn của lượt cuối
 
-- C0 W2 fixed400 không xử lý đủ tải nên không dùng p95 để so cùng tải; C-final capacity W2 chạm CPU k6 0,86–0,90 và có lỗi Redis ở một lượt.
-- Cf3h W4 50 người chạm CPU k6 0,92–0,94, có nhịp sửa bị bỏ; Cf3h W7r có tải k6 cao và lỗi Redis trong pha đo. Các lượt này vẫn được báo cáo, nhưng hạn chế khả năng quy nguyên nhân.
-- Một số phép đo rprof có cảnh báo warm-up/iteration bị bỏ; chỉ dùng cho profiling, không thay các lượt chính.
-- So sánh V8 là trước/sau giữa hai phiên khác nhau; migration cuối áp dụng V4–V9 cùng nhau. Không có phép đo cô lập chi phí riêng của V8.
+- C0 quá tải ở W2 400 req/s (264 req/s). Chỉ so throughput, SQL và CSDL ở mức đó; độ trễ thì so bằng sức chứa.
+- Sức chứa W2 của C-final có một lần lặp khựng (mục 13.1); `prom.csv` không được lưu nên không định vị được thời điểm của các lệnh Redis lỗi.
+- Máy của phiên này chậm hơn các phiên `b4`-`b5` khoảng một phần ba (k6 đối chứng), nên không so số tuyệt đối với các phiên trước.
+- Cf3h bão hòa CPU ở 400 req/s (mục 13.3); W7 vẫn đủ để kết luận QA-A1, W7r thì không.
+- Hai lần chạy lấy flame graph (`Cf_w2_fixed400_rprof`, `Cf3h_w2_fixed400_rprof`) bị đánh dấu chưa ấm hoặc bỏ iteration: chỉ dùng để xem phân bố CPU, không dùng làm số đo.
+- V4-V9 chạy cùng nhau; thời gian của riêng V8 chỉ ước được (mục 13.2).
 
 ## 14. Giới hạn
 
 - Hai lần lặp cho mỗi phép đo (khoảng min-max chỉ có hai điểm); chọn để vừa một phiên Kaggle 12 giờ.
+- Máy ảo Kaggle không cùng tốc độ giữa các phiên: lượt cuối chậm hơn `b4`-`b5` khoảng một phần ba theo CPU của k6 (mục 13.1). Chỉ so các cấu hình trong cùng một phiên; giới hạn riêng của lượt cuối ở mục 13.6.
 - Số của C3, và một phần của C2, ở phiên `b12` chịu ảnh hưởng của lỗi ở mục 6.1 và warm-up ngắn ở mục 6.2. Mục 7.2 có số đo lại.
 - Kết luận chỉ đúng trên một máy 4 vCPU, nơi app, PostgreSQL và Redis dùng chung 3 CPU. Ở đó Redis cạnh tranh CPU với chính app. Trên máy riêng cho Redis, chi phí của C3 sẽ khác.
 - W5 chạy một instance: bulkhead giới hạn một JVM, nên trên một máy nhiều instance thì trần nhân lên. Cơn bão là tổng hợp (ba loại client với tỉ lệ cố định); tỉ lệ khác cho số khác, nhưng cơ chế (ai bị 429, ai bị 503, CPU dành cho băm) không đổi.
@@ -766,9 +846,13 @@ Không thấy client gap/order error ở cả hai mức. Với 50 người, Even
 
 ## 15. Việc tiếp theo
 
-- Điều tra thêm W7r nếu cần chứng minh mục tiêu phục hồi: lượt cuối đã chạy trên `v2.8.1` nhưng không ổn định trong cửa sổ đo, đồng thời có tải k6 cao và lỗi Redis; phép đo mới cần kiểm soát các yếu tố này.
-- Tùy chọn B8: gộp các lần sửa cùng một sơ đồ nếu cần vượt khoảng 50 lần sửa/giây (mục 12.4; kế hoạch B8 mục 5).
-- Tùy chọn B6: đo worker trên CPU/cpuset riêng với API nếu cần xác minh có thể đạt QA-P4 (mục 10.7); `b6r` đã hoàn tất nhưng SCHED_IDLE chưa đạt ổn định.
-- Tùy chọn B5: nghiên cứu giới hạn tốc độ BCrypt nếu nhóm cần theo đuổi QA-R1; cần đo rõ đánh đổi giữa bảo vệ API và số đăng nhập hợp lệ được phục vụ.
-- Tùy chọn B7: nghiên cứu lưu delta nếu cần đạt mục tiêu dung lượng QA-ST1; ước tính tiết kiệm hiện tại chưa được benchmark và cần ADR cùng đánh giá tác động tới snapshot/restore.
-- Tùy chọn: ma trận `tune`; số liệu `b3` cho thấy pool không phải nút thắt, còn virtual threads chưa được đánh giá riêng.
+Pha 2 không còn việc bắt buộc nào. Các việc dưới đây là tùy chọn, xếp theo giá trị của kết quả:
+
+- **Đo lại W7r khi máy còn CPU dư**, để có số cho khởi động lại cuốn chiếu trên `v2.8.1` (mục 13.3). Ví dụ W7r ở 300 req/s, hoặc pha đo dài hơn cả lượt cuốn chiếu (khoảng 600 giây). Bộ đo không cần sửa, chỉ cần một dòng `PLAN` mới: `w7r fixed 300 WARMUP_RAMP=90 MEASURE=600 ROLL_SETTLE=60 ONLY=Cf3h`.
+- **B6: worker trên CPU riêng** (cpuset không dùng chung với API) để kiểm QA-P4. Hạ ưu tiên bằng SCHED_IDLE chưa đủ (mục 10.7).
+- **B5: giới hạn tốc độ băm cho QA-R1.** Nhánh `b5-hash-rate-experiment` có bản thử (`RateLimitedPasswordHasher`, ma trận `b5r`). Bản thử chưa có số đo nên chưa được merge (AGENTS.md: không thêm tối ưu khi chưa đo). Trước khi đo cần cân nhắc hai đánh đổi của nó:
+  - Mọi lần đăng nhập với email chưa đăng ký cũng tốn một phép BCrypt giả. Đổi lại, nó bịt được việc lộ email qua thời gian phản hồi mà ADR-0007 đã chấp nhận, nhưng trong một cơn bão dò email lạ thì CPU dành cho băm tăng chứ không giảm.
+  - Ngân sách băm chung cho cả cụm (khoảng 3 phép mỗi giây), nên kẻ dò từ nhiều địa chỉ có thể làm mọi người dùng thật nhận 503.
+- **B8: gộp các lần sửa cùng một sơ đồ** để vượt khoảng 50 lần sửa mỗi giây (mục 12.4); danh tính khách và presence (ADR-0010).
+- **B7: lưu delta** để đạt QA-ST1. Cần ADR mới, vì đọc và khôi phục phiên bản khi đó phải dựng JSON trong app.
+- **Ma trận `tune`** (pool 20, virtual threads) không được chạy. Phiên `b3` cho thấy pool không phải nút thắt ở W2 (0,7-1,0 kết nối đang dùng ở 400 req/s). W1 hết CPU cùng lúc với hết pool (mục 13.1), nên thêm kết nối không thêm được CPU. Virtual threads chưa được đánh giá.
