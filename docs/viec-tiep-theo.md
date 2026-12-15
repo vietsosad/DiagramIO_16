@@ -2,7 +2,7 @@
 
 Tài liệu này dành cho thành viên nhận làm tiếp pha 2 mà không theo dõi các phiên làm việc trước. Đọc xong phải biết: cái gì đã xong, cái gì còn thiếu, làm từng việc theo các bước nào, làm xong thì cần nộp lại những gì.
 
-- Cập nhật ngày 14/12/2026 sau phiên Kaggle cuối `20261213-135759-final` (C-final = `v2.8.1`). Việc đo tổng và đồng bộ tài liệu đã hoàn tất; notebook Kaggle vẫn cần được công khai để thêm liên kết bàn giao.
+- Cập nhật ngày 15/12/2026 sau phiên Kaggle cuối `20261213-135759-final` (C-final = `v2.8.1`). Mọi việc bắt buộc đã xong: lượt đo tổng, bảng QA cuối cùng, tài liệu, notebook công khai, báo cáo và slide. Chỉ còn các việc tùy chọn ở [Việc 7](#việc-7-các-phép-đo-và-cải-tiến-tùy-chọn-khác).
 - Repo làm việc: [vietsosad/DiagramIO_16](https://github.com/vietsosad/DiagramIO_16) (bản fork). Không mở PR vào repo gốc `Phamminh161005/DiagramIO`.
 - Khi xong một việc trong danh sách, cập nhật lại tài liệu này: đánh dấu việc đã xong, ghi link tới kết quả.
 
@@ -16,12 +16,12 @@ Tài liệu này dành cho thành viên nhận làm tiếp pha 2 mà không theo
 5. [Chi tiết từng việc](#5-chi-tiết-từng-việc)
    - [Việc 1. Phiên Kaggle `b7`](#việc-1-phiên-kaggle-b7)
    - [Việc 2. Quy tắc pha 2 trong `AGENTS.md`, mở rộng `ArchitectureTest`](#việc-2-quy-tắc-pha-2-trong-agentsmd-mở-rộng-architecturetest)
-   - [Việc 3. Lượt đo cuối C0 so với C-final](#việc-3-lượt-đo-cuối-c0-so-với-c-final)
+   - [Việc 3. Lượt đo cuối C0 so với C-final (đã xong)](#việc-3-lượt-đo-cuối-c0-so-với-c-final-đã-xong)
    - [Việc 4. Tài liệu kết thúc pha 2](#việc-4-tài-liệu-kết-thúc-pha-2)
    - [Việc 5. Notebook Kaggle công khai](#việc-5-notebook-kaggle-công-khai)
    - [Việc 6. B8: cộng tác theo thao tác, phiên Kaggle `b8` (đã xong)](#việc-6-b8-cộng-tác-theo-thao-tác-phiên-kaggle-b8-đã-xong)
    - [Việc 7. Các phép đo và cải tiến tùy chọn khác](#việc-7-các-phép-đo-và-cải-tiến-tùy-chọn-khác)
-   - [Việc 8. Báo cáo cuối và slide](#việc-8-báo-cáo-cuối-và-slide)
+   - [Việc 8. Báo cáo cuối và slide (đã xong)](#việc-8-báo-cáo-cuối-và-slide-đã-xong)
 6. [Checklist cho mỗi PR](#6-checklist-cho-mỗi-pr)
 7. [Những chỗ dễ sai](#7-những-chỗ-dễ-sai)
 8. [Muốn biết X thì đọc ở đâu](#8-muốn-biết-x-thì-đọc-ở-đâu)
@@ -33,7 +33,7 @@ Theo thứ tự này, khoảng nửa ngày:
 1. [README.md](../README.md): bài toán, kiến trúc, cách chạy, mục 7 (tiến độ pha 2).
 2. [AGENTS.md](../AGENTS.md): **quy tắc bắt buộc** của code (tầng, transaction, cache, bảo mật, test). Mọi PR phải giữ đúng các quy tắc này. Phần lớn quy tắc ra đời từ một lỗi có thật hoặc một số đo; đừng bỏ quy tắc nào khi chưa đọc ADR tương ứng.
 3. [docs/ke-hoach-pha-2.md](ke-hoach-pha-2.md): mục 3 (phương pháp đo, kịch bản W1-W7, thuộc tính chất lượng QA-*), mục 5 (các bài toán B1-B8), mục 9 (checklist).
-4. [docs/pha-2/ket-qua.md](pha-2/ket-qua.md): mục 1 (tóm tắt), 5 (đánh giá theo QA), 13 (giới hạn), 14 (việc tiếp theo).
+4. [docs/pha-2/ket-qua.md](pha-2/ket-qua.md): mục 1 (tóm tắt), 5 (bảng QA cuối cùng), 13 (lượt đo tổng cuối), 14 (giới hạn), 15 (việc tiếp theo).
 5. [docs/adr/0001-phuong-phap-do.md](adr/0001-phuong-phap-do.md): đo thế nào thì số liệu mới được dùng trong báo cáo.
 6. [bench/README.md](../bench/README.md): cách chạy bộ đo trên Kaggle và trên máy.
 
@@ -53,6 +53,7 @@ Các ADR còn lại đọc khi làm tới phần liên quan (danh sách ở [m�
 | B6 | Xuất PNG/SVG/PDF/JSON qua hàng đợi PostgreSQL và worker riêng | `v2.6-b6`, `v2.6.1` | 0008 | `20261205-132054-b6` | 30/30 job xong kể cả khi giết worker; mức +20% của QA-P4 chưa đạt (worker chung CPU với API) |
 | B7 | Lưu nội dung phiên bản một lần cho mỗi sơ đồ (khử trùng lặp theo SHA-256) | `v2.7-b7` | 0009 | [`20261207-201055-b7`](../bench/results/20261207-201055-b7/report.md) | WH giảm 15% dung lượng, QA-ST1 chưa đạt; W3 có p95 lưu phiên bản tăng 28% do băm trong CSDL các sơ đồ ghi trước B7, đã sửa bằng migration V8 (ADR-0009 mục 7); V7 mất 46,9 giây |
 | B8 | Cộng tác theo thao tác: PATCH từng phần tử, sự kiện qua WebSocket STOMP và Redis | `v2.8-b8`, sửa ở `v2.8.1` | 0010 | [`20261213-044756-b8`](../bench/results/20261213-044756-b8/report.md) | 20 người sửa: 409 88,3% → 0%, lan truyền p95 2.685 → 62-68 ms (QA-C1 đạt ở 1 và 3 instance); 50 người sửa vượt trần khóa dòng (khoảng 50 lần sửa mỗi giây, sơ đồ 50 KB); sự kiện sai thứ tự giữa các instance, đã sửa ở `v2.8.1` ([ket-qua 12.4-12.5](pha-2/ket-qua.md#124-phiên-kaggle-b8)) |
+| Tổng | C0 so với C-final trong cùng một phiên | `v2.0-m0`, `v2.8.1` (`v2.8-final` chứa ma trận) | 0001 | [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md) | Sức chứa W2 200 → 600 req/s (lần lặp 2 khựng: 200, trung vị 400; QA-P1 đạt); W3 p95 171,5 → 117,9 ms; W1 chỉ +2%; W4 3 instance không còn sự kiện sai thứ tự; 3 instance trên 3 CPU bão hòa ở 400 req/s nên W7r chưa cho số ([ket-qua 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final)) |
 
 Những gì còn thiếu so với [checklist của kế hoạch](ke-hoach-pha-2.md#9-checklist):
 
@@ -223,7 +224,7 @@ Bàn với nhóm và ghi quyết định vào ket-qua trước khi chạy: đổ
    - Mục 5: bảng QA cuối cùng (mọi QA-*, đạt, đạt một phần, không đạt, kèm lý do).
    - Kế hoạch mục 9, README mục 7 và mục 6 (bảng kết quả).
 
-**Kết quả:** phiên [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md) dùng `v2.8.1`, có W1–W3, W3 sau V8, W4 trên 3 instance, W7 và W7r. Kết quả tổng, QA cuối và các cảnh báo được ghi ở [ket-qua mục 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final). W7r không ổn định lại trong cửa sổ đo; mục tiêu QA-C1 không đạt ở W4 50 người.
+**Kết quả:** phiên [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md) dùng `v2.8.1`, có W1–W3, W3 sau V8, W4 trên 3 instance, W7 và W7r. Kết quả tổng và giải thích ở [ket-qua mục 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final), bảng QA cuối cùng ở [mục 5](pha-2/ket-qua.md#5-đánh-giá-theo-thuộc-tính-chất-lượng). Hai điểm cần biết khi trình bày: lần lặp 2 của sức chứa W2 khựng lúc Redis lỗi nên trung vị là 400 req/s, lần lặp 1 là 600; 3 instance trên 3 CPU dùng chung đã bão hòa CPU ở 400 req/s nên W7r không mất request nhưng chưa cho số về độ trễ khi khởi động lại cuốn chiếu.
 
 **Xong khi:** hoàn tất; giữ phiên đo và kết quả ở `bench/results/20261213-135759-final/`.
 
@@ -299,9 +300,9 @@ Mỗi việc dưới đây độc lập; chỉ làm khi các việc bắt buộc
 | Việc | Vì sao | Cách làm | Thời gian |
 |---|---|---|---|
 | Ma trận `b6r` | Đã hoàn tất: C6i giảm ảnh hưởng so với C6 cùng phiên nhưng chỉ QA-P4 1/2 lượt; C6w2i không đạt. Cần CPU riêng nếu muốn kiểm chứng ngưỡng 20% ([ket-qua 10.7](pha-2/ket-qua.md#107-đo-lại-với-sched_idle-ma-trận-b6r-tùy-chọn)) | [`20261214-124227-b6r`](../bench/results/20261214-124227-b6r/report.md); đã cập nhật `ket-qua.md` và ADR-0008 | Đã chạy |
-| Ma trận `tune` | Mục "Tinh chỉnh runtime" của checklist B1 chưa đánh dấu (pool Hikari 20, virtual threads) | `MATRIX = "tune"`; nếu không làm thì ghi lý do vào checklist (phiên `b3` đã cho thấy pool không phải nút thắt) | 1,5 giờ |
-| Ma trận `b4r` | Không cần theo điều kiện ban đầu vì lượt cuối đã có W7r trên 3 instance. W7r chưa chứng minh được ổn định lại; nếu cần kiểm tra tiếp thì đo lại trên `v2.8.1` trong điều kiện kiểm soát tải/Redis, không dùng ma trận cũ `v2.4.1` để kết luận cho bản cuối. | — | — |
-| B5: giới hạn tốc độ băm | QA-R1 chưa đạt: bulkhead giới hạn số phép băm cùng lúc, không giới hạn được dưới một lõi CPU ([ket-qua 9.2](pha-2/ket-qua.md#92-w5-các-endpoint-khác-trong-lúc-bão-qa-r1)) | Thêm giới hạn số phép băm mỗi giây (token bucket trước `BoundedPasswordHasher`), đo lại bằng `b5`; ADR-0007 thêm mục | 2-3 ngày |
+| Ma trận `tune` | Mục "Tinh chỉnh runtime" của checklist B1 (pool Hikari, virtual threads). Đã quyết định không chạy, lý do ghi trong checklist: pool không phải nút thắt ở W2, còn W1 hết CPU cùng lúc với hết pool | `MATRIX = "tune"` nếu muốn đánh giá virtual threads | 1,5 giờ |
+| Đo lại W7r | Lượt cuối: 3 instance trên 3 CPU dùng chung bão hòa CPU ở 400 req/s, JVM khởi động lại mất 59-166 giây mới sẵn sàng, nên chưa có số về độ trễ khi khởi động lại cuốn chiếu ([ket-qua 13.3](pha-2/ket-qua.md#133-sẵn-sàng-trên-3-instance-w7-w7r)). Không cần ma trận `b4r` (mã `v2.4.1`) | Ma trận `final`, chỉ giữ dòng `w7r fixed 300 WARMUP_RAMP=90 MEASURE=600 ROLL_SETTLE=60 ONLY=Cf3h` | Khoảng 40 phút |
+| B5: giới hạn tốc độ băm | QA-R1 chưa đạt: bulkhead giới hạn số phép băm cùng lúc, không giới hạn được dưới một lõi CPU ([ket-qua 9.2](pha-2/ket-qua.md#92-w5-các-endpoint-khác-trong-lúc-bão-qa-r1)) | Bản thử ở nhánh `b5-hash-rate-experiment` (`RateLimitedPasswordHasher`, ma trận `b5r`), chưa đo nên chưa merge. Cân nhắc trước khi đo: email lạ cũng tốn một phép BCrypt giả; ngân sách băm chung cả cụm nên kẻ dò từ nhiều địa chỉ làm người dùng thật nhận 503 ([ket-qua mục 15](pha-2/ket-qua.md#15-việc-tiếp-theo)). Đo bằng `b5r`, thêm mục vào ADR-0007 | 1 giờ máy chạy, 1-2 ngày viết |
 | B7: lưu delta | QA-ST1 không đạt vì khử trùng lặp chỉ gộp bản trùng hệt ([ADR-0009](adr/0009-luu-phien-ban-theo-noi-dung.md), "Hướng tiếp") | Lưu delta với một bản đầy đủ sau mỗi k phiên bản (k = 10: khoảng 20% dung lượng hiện nay). Đổi lại, đọc và khôi phục phải dựng JSON trong app, trái quy tắc "copy `data` trong CSDL": cần ADR mới và đo lại W3 | 1-2 tuần |
 
 ### Việc 8. Báo cáo cuối và slide (đã xong)

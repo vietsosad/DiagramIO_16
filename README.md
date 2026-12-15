@@ -347,7 +347,7 @@ Kết quả B4 (phiên `b4`, [ket-qua.md](docs/pha-2/ket-qua.md) mục 8):
   - Khởi động lại cuốn chiếu không chờ JVM ấm, nên p99 lên tới 12 giây.
   - Heap chia nhỏ làm G1 phải Full GC.
 
-  Chỗ sửa thứ nhất đã kiểm lại ở phiên `b5`: không còn body nào ra file tạm, p99 sau Nginx từ 54 xuống 35-44 ms.
+  Chỗ sửa thứ nhất đã kiểm lại ở phiên `b5`: không còn body nào ra file tạm, p99 sau Nginx từ 54 xuống 35-44 ms. Hai chỗ còn lại kiểm ở lượt đo cuối: không còn Full GC; khởi động lại cuốn chiếu không mất request, nhưng 3 instance trên 3 CPU ở 400 req/s đã bận 96-100% CPU, JVM không ấm xong được và mỗi instance mất 59-166 giây mới sẵn sàng ([ket-qua 13.3](docs/pha-2/ket-qua.md#133-sẵn-sàng-trên-3-instance-w7-w7r)).
 
 Kết quả B5 (phiên `b5`, [ket-qua.md](docs/pha-2/ket-qua.md) mục 9), W2 400 req/s cộng 100 lần đăng nhập mỗi giây trong 60 giây:
 
@@ -398,7 +398,7 @@ Số đo pha 1 (Locust trên Kaggle, commit `ca41f27`) được giữ trong [doc
 
 ## 7. Pha 2: tiến độ và kết quả
 
-Đã hoàn thành các lượt đo B1–B8, lượt đo tổng và báo cáo bàn giao. Các mục tiêu chất lượng được đánh giá riêng theo từng kịch bản. [Kế hoạch](docs/ke-hoach-pha-2.md) · [Bàn giao](docs/viec-tiep-theo.md) · [Bảng QA sau lượt cuối](docs/pha-2/ket-qua.md#135-bảng-qa-sau-lượt-cuối)
+Đã hoàn thành các lượt đo B1–B8, lượt đo tổng và báo cáo bàn giao. Các mục tiêu chất lượng được đánh giá riêng theo từng kịch bản. [Kế hoạch](docs/ke-hoach-pha-2.md) · [Bàn giao](docs/viec-tiep-theo.md) · [Bảng QA cuối cùng](docs/pha-2/ket-qua.md#5-đánh-giá-theo-thuộc-tính-chất-lượng)
 
 | Phần | Bài toán | Trạng thái | ADR |
 |---|---|---|---|
@@ -407,11 +407,11 @@ Số đo pha 1 (Locust trên Kaggle, commit `ca41f27`) được giữ trong [doc
 | B2 | Đường đọc sơ đồ luôn chạm CSDL; client mở lại vẫn nhận lại toàn bộ nội dung | Xong, đã đo; sửa 2 lỗi phiên đo phát hiện, đo lại ở `b3`: không còn 409 sai | [0003](docs/adr/0003-cache-hai-tang-etag.md) |
 | B3 | Mọi request có `X-Share-Token` đều tra CSDL, trong khi thu hồi phải có hiệu lực ngay | Xong, đã đo: SQL mỗi request của W2 −20% | [0004](docs/adr/0004-cache-token-chia-se.md) |
 | Rà soát | Gia cố sau B3: giới hạn body, khởi động khi Redis chết, bộ nhớ cache, CI, image | Xong | [0005](docs/adr/0005-ra-soat-gia-co-sau-b3.md) |
-| B4 | Chạy nhiều instance sau Nginx, tắt máy êm, sẵn sàng khi một instance chết | W7 có 1–2 lỗi POST mỗi lượt (dưới 0,01%) và hồi phục sau 1–4 giây, đạt QA-A1. W7r hoàn tất mọi request, độ trễ chưa ổn định lại trong cửa sổ đo. QA-S1 không đạt trên một máy dùng chung CPU. | [0006](docs/adr/0006-mo-rong-ngang-san-sang.md) |
+| B4 | Chạy nhiều instance sau Nginx, tắt máy êm, sẵn sàng khi một instance chết | Xong, đã đo: một instance chết chỉ mất 1-2 request POST, ổn định lại sau 1-4 giây (QA-A1 đạt, cả `b4` lẫn lượt cuối); khởi động lại cuốn chiếu không mất request nào, nhưng cần CPU rảnh cho JVM đang ấm. Trên một máy, thêm instance làm giảm sức chứa (QA-S1 không đạt, giải thích được) | [0006](docs/adr/0006-mo-rong-ngang-san-sang.md) |
 | B5 | Đăng nhập (BCrypt) chiếm hết CPU, không chống dò mật khẩu, refresh token bị đánh cắp vẫn dùng được | Xong, đã đo: bão đăng nhập không còn làm sụp hệ thống (p95 các endpoint khác 10,5 giây → 31 ms), chặn đúng sau 5 lần sai; mức tăng p95 ≤ 20% chưa đạt trên máy 3 CPU | [0007](docs/adr/0007-bao-ve-dang-nhap.md) |
 | B6 | Xuất sơ đồ trong request làm chậm các API khác | Hàng đợi hoàn tất 30/30 job, kể cả khi worker bị tắt giữa chừng. `b6r` cho thấy một worker SCHED_IDLE chỉ đạt QA-P4 ở 1/2 lượt. | [0008](docs/adr/0008-xuat-so-do-bat-dong-bo.md) |
 | B7 | Mỗi phiên bản là một bản sao đầy đủ của `data`, kể cả bản sao lưu khi khôi phục | WH giảm 15%, dưới mục tiêu giảm 50%. W3 sau V8 có p95 snapshot 50,9 ms; đây là đối chiếu giữa hai phiên, không cô lập được tác động riêng của V8. | [0009](docs/adr/0009-luu-phien-ban-theo-noi-dung.md) |
-| B8 | Hai người cùng sửa thì người lưu sau nhận 409; mỗi lần sửa gửi lại cả sơ đồ; không thấy thay đổi của nhau (tùy chọn) | W4 cuối trên 3 instance: 20 người, 0% 409, lan truyền p95 47 ms; 50 người, 0% 409 nhưng p95 232 ms. Bản sửa `v2.8.1` không ghi nhận gap/missed/late; 50 người vượt QA-C1. | [0010](docs/adr/0010-cong-tac-theo-thao-tac.md) |
+| B8 | Hai người cùng sửa thì người lưu sau nhận 409; mỗi lần sửa gửi lại cả sơ đồ; không thấy thay đổi của nhau (tùy chọn) | Xong, đã đo: 20 người cùng sửa, cách cũ 88% 409, PATCH 0% 409, lan truyền p95 47-68 ms ở 1 và 3 instance (QA-C1 đạt); mỗi lần sửa gửi 117 byte thay vì khoảng 420 KB. 50 người sửa một sơ đồ vượt trần khóa dòng. Sự kiện sai thứ tự giữa các instance sửa ở `v2.8.1`, lượt cuối không còn version nào hụt hay sai thứ tự | [0010](docs/adr/0010-cong-tac-theo-thao-tac.md) |
 
 ### Kết quả tổng C0 → C-final
 
@@ -420,12 +420,14 @@ Phiên `final` đo C0 (`v2.0-m0`) và C-final (`v2.8.1`) trên cùng máy Kaggle
 | Kịch bản / chỉ số | C0 | C-final |
 |---|---:|---:|
 | W1, 50 người dùng ảo: thông lượng | 909 req/s | 929 req/s |
-| W2, sức chứa theo SLO | 200 req/s | **400 req/s** (hai lượt 200–600) |
-| W2, thông lượng ở mức tải 400 req/s | 264 req/s (quá tải) | **400 req/s** |
+| W2, sức chứa theo SLO (2 lần lặp) | 200, 200 req/s | **600**, 200 req/s (trung vị 400) |
+| W2 ở 400 req/s: thông lượng, p95 | 264 req/s (quá tải), 5,6 s | **400 req/s, 25 ms** |
+| W2 ở 400 req/s: SQL mỗi request | 2,14 | **0,64** |
 | W3, p95 ở 20 req/s | 171,5 ms | **117,9 ms** |
 | W3, p95 lưu phiên bản ở 20 req/s | 161,7 ms | **50,9 ms** |
+| W3, tốc độ còn phục vụ kịp | 30 req/s | **50-90 req/s** |
 
-Ở W2, hai lượt đo sức chứa C-final còn dao động và k6 gần giới hạn CPU. Ở mức tải cố định 400 req/s, C0 quá tải nên chỉ đối chiếu thông lượng. W3 giảm 31% p95 chung và vẫn vượt ngưỡng 100 ms ở 20 req/s. [Phân tích lượt cuối và các giới hạn](docs/pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final)
+QA-P1 (sức chứa W2 gấp ít nhất 2 lần) đạt ở cả hai cách đọc. Lần lặp 2 khựng vài giây ở bậc 300 lúc Redis lỗi; theo phương pháp, bậc lỗi đầu tiên chặn các bậc sau, nên lần đó chỉ tính 200 dù các bậc 400 và 500 sau đó vẫn đạt. Ở 400 req/s, C0 quá tải nên p95 của nó là thời gian xếp hàng. W3 vẫn trên ngưỡng 100 ms ở 20 req/s vì riêng PUT sơ đồ 1 MB đã khoảng 180 ms. W1 (ghi nhiều) chỉ tăng 2%: cache hai tầng và Nginx trên cùng 3 CPU dùng hết phần B1 tiết kiệm ở CSDL. [Phân tích lượt cuối và các giới hạn](docs/pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final)
 
 [Báo cáo Kaggle đầy đủ](bench/results/20261213-135759-final/report.md) · [Notebook Kaggle công khai và Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output) · [Slide tổng kết pha 2](docs/pha-2/output/bao-cao-pha-2-kaggle-final.pptx)
 

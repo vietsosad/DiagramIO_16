@@ -635,7 +635,7 @@ Báo cáo kết quả trình bày mọi bài toán theo cùng một khung: kịc
 **Must**
 - [x] B1: access info, UPDATE có điều kiện, snapshot và khôi phục trong DB, projection, `ORDER BY`, index, `Persistable` ([ADR-0002](adr/0002-toi-uu-truy-cap-du-lieu.md), tag `v2.1-b1`)
   - [x] Số đo C1 trên Kaggle (ma trận `b12`, [kết quả](pha-2/ket-qua.md) mục 3), EXPLAIN trước và sau
-  - [ ] Tinh chỉnh runtime (ma trận `tune`, tùy chọn). Không cần cho B4: phiên `b3` cho thấy ở 400 req/s chỉ 0,7-1,0 kết nối đang dùng, nên B4 chia tổng 12 kết nối cho các instance
+  - [ ] Tinh chỉnh runtime (ma trận `tune`, tùy chọn): không chạy, có lý do. Phiên `b3` cho thấy ở W2 400 req/s chỉ 0,7-1,0 kết nối đang dùng, nên B4 chia tổng 12 kết nối cho các instance. Ở W1, lượt đo cuối hết CPU cùng lúc với hết pool ([ket-qua mục 13.1](pha-2/ket-qua.md#131-so-sánh-c0--c-final)), nên thêm kết nối không thêm được CPU. Virtual threads chưa được đánh giá
 - [x] B2: decorator cache, write-through có so version, bia mộ, pub/sub hủy L1 kèm heartbeat, chạy tiếp bằng CSDL khi Redis hỏng, ETag/304 ([ADR-0003](adr/0003-cache-hai-tang-etag.md))
   - Micro-cache danh sách công khai: có nhưng tắt mặc định (lý do ở ADR-0003 mục 4)
   - [x] Số đo C2, C3 trên Kaggle (ma trận `b12`, [kết quả](pha-2/ket-qua.md) mục 4); phiên đo phát hiện cache trả bản cũ khi Redis hết thời gian chờ, đã sửa ([ADR-0003](adr/0003-cache-hai-tang-etag.md) mục 8)
@@ -646,7 +646,7 @@ Báo cáo kết quả trình bày mọi bài toán theo cùng một khung: kịc
 - [x] B4: Nginx (cấu hình dùng chung cho compose, Kaggle, test), tắt êm và probe, `docker-compose.scale.yml`, khởi động lại cuốn chiếu, bộ đo nhiều instance, W7 và W7r ([ADR-0006](adr/0006-mo-rong-ngang-san-sang.md), tag `v2.4-b4`)
   - [x] Số đo trên Kaggle (ma trận `b4`, [kết quả](pha-2/ket-qua.md) mục 8): một instance chết chỉ mất 1 request, ổn định lại sau 1 giây (QA-A1 đạt); sức chứa giảm khi thêm instance trên một máy (QA-S1 không đạt, giải thích được)
   - [x] Sửa ba chỗ phiên `b4` tìm ra: body của Nginx trong bộ nhớ (PUT chậm 40 ms), chờ JVM ấm khi khởi động lại cuốn chiếu, heap riêng cho mỗi instance (tag `v2.4.1`)
-  - [x] Kiểm lại chỗ sửa Nginx ở phiên `b5` (cấu hình C4x1 trùng `b4`): không còn body ra file tạm, p99 54 → 35-44 ms. Lượt cuối đã kiểm lại W7r và heap riêng trên 3 instance (`v2.8.1`): không mất request, không có Full GC/evacuation failure, nhưng chưa ổn định lại trong cửa sổ đo nên chưa xác nhận đạt mục tiêu phục hồi (ket-qua mục 13.3). Không cần ma trận `b4r` theo điều kiện ban đầu vì lượt cuối đã có W7r.
+  - [x] Kiểm lại chỗ sửa Nginx ở phiên `b5` (cấu hình C4x1 trùng `b4`): không còn body ra file tạm, p99 54 → 35-44 ms. Hai chỗ còn lại kiểm ở lượt đo cuối (3 instance, `v2.8.1`, nên không cần ma trận `b4r`): không còn Full GC hay evacuation failure; W7r không mất request. Nhưng 3 instance trên 3 CPU ở 400 req/s đã bận 96-100% CPU từ trước sự cố, JVM không ấm xong được, nên lượt cuốn chiếu không xong trong pha đo và chưa cho số về độ trễ khi khởi động lại ([ket-qua mục 13.3](pha-2/ket-qua.md#133-sẵn-sàng-trên-3-instance-w7-w7r))
 - [x] B5: giới hạn tần suất theo địa chỉ và theo email (token bucket, Redis khi nhiều instance), chỉ tin `X-Forwarded-For` từ proxy tin cậy, bulkhead BCrypt, họ refresh token và phát hiện dùng lại, W5 ([ADR-0007](adr/0007-bao-ve-dang-nhap.md), tag `v2.5-b5`)
   - [x] Số đo trên Kaggle (phiên `b5`, [kết quả](pha-2/ket-qua.md) mục 9): bão đăng nhập không còn làm sụp hệ thống (p95 các endpoint khác 10,5 giây → 31 ms, hết lỗi), chặn đúng sau 5 lần sai; mức tăng p95 ≤ 20% của QA-R1 chưa đạt (+106%) vì một trong ba CPU dành cho băm; giữ bulkhead mặc định 1 trên 3 CPU
 - [x] `ArchitectureTest` mở rộng; `AGENTS.md` cập nhật quy tắc pha 2 ([bàn giao, Việc 2](viec-tiep-theo.md#việc-2-quy-tắc-pha-2-trong-agentsmd-mở-rộng-architecturetest))
@@ -654,7 +654,7 @@ Báo cáo kết quả trình bày mọi bài toán theo cùng một khung: kịc
 **Should**
 - [x] B6: export đồng bộ và bất đồng bộ, hàng đợi PostgreSQL (`FOR UPDATE SKIP LOCKED`, hạn giữ việc, fencing token, thử lại rồi dead-letter, `LISTEN/NOTIFY` cộng hỏi định kỳ), worker là tiến trình riêng (profile `worker`), SVG, PNG, PDF, JSON, W6 và W6k ([ADR-0008](adr/0008-xuat-so-do-bat-dong-bo.md), tag `v2.6-b6`)
   - [x] Số đo trên Kaggle (phiên `b6`, [kết quả](pha-2/ket-qua.md) mục 10): vẽ trong request làm app hết heap và p95 các endpoint khác lên 238 ms; hàng đợi giữ ở 18 ms, 30/30 job xong kể cả khi giết worker giữa chừng; mức tăng ≤ 20% của QA-P4 chưa đạt (+64%) vì worker chung CPU với API, chỉ hạ độ ưu tiên (`nice`) thì không đủ; worker thứ hai trên cùng máy không thêm năng lực
-  - [ ] Tùy chọn: đo lại với worker SCHED_IDLE thay cho `nice` (ma trận `b6r`, tag `v2.6.1`)
+  - [x] Tùy chọn: đo lại với worker SCHED_IDLE thay cho `nice` (ma trận `b6r`, phiên [`20261214-124227-b6r`](../bench/results/20261214-124227-b6r/report.md), [kết quả](pha-2/ket-qua.md#107-đo-lại-với-sched_idle-ma-trận-b6r-tùy-chọn)): một worker SCHED_IDLE làm p95 các API khác tăng 29%, chỉ đạt ngưỡng 20% ở 1 trong 2 lượt; hạ ưu tiên không thay được CPU riêng cho worker
 - [x] B7: khử trùng lặp theo SHA-256 trong từng sơ đồ (`diagram_contents`, migration V7), hash do app tính khi ghi, snapshot vẫn một câu lệnh; LZ4 là cấu hình của CSDL, không bật mặc định; kịch bản WH và ma trận `b7` ([ADR-0009](adr/0009-luu-phien-ban-theo-noi-dung.md), tag `v2.7-b7`)
   - [x] Số đo trên Kaggle (ma trận `b7`, [kết quả](pha-2/ket-qua.md#11-b7-lưu-phiên-bản-theo-nội-dung)): WH giảm 15% dung lượng (QA-ST1 chưa đạt mục tiêu 50%), W3 có p95 lưu phiên bản tăng 28% (CSDL băm các sơ đồ ghi trước B7 ở mỗi lần snapshot; đã sửa bằng migration V8, ADR-0009 mục 7), khôi phục và xem phiên bản nằm trong khoảng dao động của mốc cũ. Migration V7 mất 46,9 giây trên 148.345 phiên bản.
 
@@ -665,9 +665,9 @@ Báo cáo kết quả trình bày mọi bài toán theo cùng một khung: kịc
   - [ ] Tùy chọn: danh tính khách và presence (mục 4 của B8); gộp các lần sửa cùng một sơ đồ (mục 5)
 
 **Kết thúc**
-- [x] Lượt đo cuối C0 so với C-final trong cùng một phiên Kaggle: [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md); kết quả tổng và QA ở [ket-qua mục 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final)
+- [x] Lượt đo cuối C0 so với C-final trong cùng một phiên Kaggle: [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md); kết quả tổng ở [ket-qua mục 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final), bảng QA cuối cùng ở [mục 5](pha-2/ket-qua.md#5-đánh-giá-theo-thuộc-tính-chất-lượng)
 - [x] `ket-qua.md`, các ADR liên quan, `kien-truc.md`, `luong-nghiep-vu.md`, `openapi.yaml`, README mục Pha 2 đã được rà soát, đồng bộ với phiên cuối
-- [x] Notebook Kaggle công khai, link trong [README mục 7](../README.md#7-pha-2-tiến-độ-và-kết-quả) và [ket-qua mục 2](pha-2/ket-qua.md#2-phương-pháp-và-các-phiên-đo): [notebookb7 – Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output)
+- [x] Notebook Kaggle công khai, link trong [README mục 7](../README.md#7-pha-2-tiến-độ-và-kết-quả) và [ket-qua mục 2](pha-2/ket-qua.md#2-phiên-đo): [notebookb7 – Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output)
 
 ## Phụ lục A. Mẫu ADR
 
