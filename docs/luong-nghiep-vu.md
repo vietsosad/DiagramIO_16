@@ -264,7 +264,7 @@ sequenceDiagram
             opt Tìm thấy tài khoản
                 A->>B: kiểm tra mật khẩu sau khi lấy được chỗ băm
             end
-            alt Hết thời gian chờ chỗ băm
+            alt Hết thời gian chờ chỗ băm, hoặc lượt băm quá xa khi có trần CPU
                 A->>L: trả lại lượt theo email
                 A-->>C: 503 và Retry-After
             else Email không tồn tại hoặc mật khẩu sai
