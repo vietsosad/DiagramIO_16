@@ -2,16 +2,18 @@
 
 [![CI](https://github.com/vietsosad/DiagramIO_16/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vietsosad/DiagramIO_16/actions/workflows/ci.yml)
 
-DiagramIO là backend REST API (JSON) cho một web vẽ sơ đồ UML và ERD trực tuyến: quản lý tài khoản, lưu trữ sơ đồ, lịch sử phiên bản và chia sẻ sơ đồ qua link. Đây là bài tập lớn môn Kiến trúc phần mềm, gồm hai pha:
+DiagramIO là backend cho một web vẽ sơ đồ UML và ERD trực tuyến. REST API (JSON) phục vụ tài khoản, sơ đồ, lịch sử phiên bản, chia sẻ và xuất file. Các phiên theo dõi sơ đồ nhận thay đổi qua WebSocket STOMP. Đây là bài tập lớn môn Kiến trúc phần mềm, gồm hai pha:
 
 - **Pha 1:** baseline, ưu tiên chạy đúng và đơn giản.
 - **Pha 2:** cải tiến kiến trúc theo [kế hoạch pha 2](docs/ke-hoach-pha-2.md). Mỗi cải tiến xuất phát từ số đo của hệ thống, có số đo trước và sau trên cùng một cấu hình Kaggle CPU, và có một ADR ghi lại lý do ([docs/adr/](docs/adr/)). Tiến độ ở [mục 7](#7-pha-2-tiến-độ-và-kết-quả).
 
-> **Thành viên làm tiếp pha 2:** đọc [docs/viec-tiep-theo.md](docs/viec-tiep-theo.md) trước: hiện trạng, các việc còn lại theo thứ tự ưu tiên, từng bước và tiêu chí hoàn thành.
+> **Pha 2 đã hoàn tất các lượt đo từ M0 đến B8.** Bản đo tổng kết dùng `v2.8.1`. [Kết quả tổng](#kết-quả-tổng-c0--c-final) · [Tài liệu bàn giao](docs/viec-tiep-theo.md)
 
 | Thành viên | Mã sinh viên | Phụ trách |
 |---|---|---|
-| Lê Hoàng Việt | 23020169 | Toàn bộ pha 2: phép đo hiệu năng (M0), tối ưu truy cập dữ liệu (B1), cache hai tầng và HTTP conditional request (B2), cache xác thực link chia sẻ (B3), rà soát và gia cố, nhiều instance sau Nginx và tắt máy êm (B4), bảo vệ phần đăng nhập (B5), xuất sơ đồ qua hàng đợi và worker riêng (B6), lưu phiên bản theo nội dung (B7), CI, đóng gói |
+| Lê Hoàng Việt | 23020169 | Phép đo hiệu năng (M0), tối ưu truy cập dữ liệu (B1), cache hai tầng và HTTP conditional request (B2), cache xác thực link chia sẻ (B3), rà soát và gia cố, nhiều instance sau Nginx và tắt máy êm (B4), bảo vệ phần đăng nhập (B5), xuất sơ đồ qua hàng đợi và worker riêng (B6), CI, đóng gói |
+| Hoàng Lê Minh | 23020112 | Lưu phiên bản theo nội dung (B7) |
+| Nguyễn Văn Toán | 24020324 | Cộng tác theo thao tác (B8) |
 
 Mã nguồn pha 1 (baseline) kế thừa từ repo gốc [Phamminh161005/DiagramIO](https://github.com/Phamminh161005/DiagramIO); repo này là bản fork, nơi thực hiện pha 2.
 
@@ -35,8 +37,8 @@ Chưa làm hoặc ngoài phạm vi: giao diện frontend và canvas; CRDT, OT, d
 
 | Thành phần | Lựa chọn |
 |---|---|
-| Ngôn ngữ, framework | Java 21, Spring Boot 3.4 (Web, Validation, Security) |
-| CSDL | PostgreSQL 16, Flyway quản lý schema; Spring Data JPA cho tài khoản, refresh token, link chia sẻ; SQL viết tay (`NamedParameterJdbcTemplate`) cho sơ đồ và phiên bản |
+| Ngôn ngữ, framework | Java 21, Spring Boot 3.4 (Web, Validation, Security, WebSocket STOMP) |
+| CSDL | PostgreSQL 16, Flyway quản lý schema. Spring Data JPA cho tài khoản, refresh token, link chia sẻ. SQL viết tay (`NamedParameterJdbcTemplate`) cho sơ đồ, phiên bản, hàng đợi xuất và nhật ký thao tác |
 | Cache | Caffeine trong JVM; Redis 7.4 (client Lettuce) dùng chung khi chạy nhiều bản; ETag và 304 |
 | Xác thực | JWT (jjwt), BCrypt, refresh token lưu dạng SHA-256 |
 | Đo lường | Spring Boot Actuator, Micrometer Prometheus (cổng quản trị riêng, chỉ localhost); bộ đo k6, async-profiler trên Kaggle CPU (`bench/`) |
@@ -57,7 +59,7 @@ Chưa làm hoặc ngoài phạm vi: giao diện frontend và canvas; CRDT, OT, d
 
 Tầng nghiệp vụ không import Spring, JPA, Servlet hay thư viện cache (không có `@Service`, `@Entity`, `@Transactional`). Quy tắc này được `ArchitectureTest` (ArchUnit) kiểm tra mỗi lần chạy test.
 
-Đường đi của một request:
+Đường đi của một request HTTP:
 
 ```mermaid
 flowchart LR
@@ -108,8 +110,8 @@ Các điểm thiết kế chính:
 - **Cache xác thực link chia sẻ** ([ADR-0004](docs/adr/0004-cache-token-chia-se.md)): khóa là SHA-256 của token; nhiều instance thì chỉ cache trên Redis. Thu hồi và đổi quyền có hiệu lực ngay ở request tiếp theo, mọi instance; không bảo đảm được điều đó (Redis lỗi) thì thao tác trả 503 thay vì có hiệu lực trễ.
 - **Bảo vệ phần đăng nhập** ([ADR-0007](docs/adr/0007-bao-ve-dang-nhap.md)): token bucket theo địa chỉ client cho đăng nhập, đăng ký, refresh token (chặn trước khi tốn phép băm nào) và theo email cho các lần đăng nhập sai; nhiều instance thì bucket nằm trên Redis, Redis lỗi thì tính tạm trong JVM. Địa chỉ client chỉ lấy từ `X-Forwarded-For` khi request đến từ proxy tin cậy. Số phép băm BCrypt chạy cùng lúc có trần (bulkhead), quá thì 503. Refresh token thuộc một họ theo phiên đăng nhập: gửi lại token đã dùng thì cả họ bị thu hồi.
 - **Xuất sơ đồ qua hàng đợi** ([ADR-0008](docs/adr/0008-xuat-so-do-bat-dong-bo.md)): yêu cầu xuất tạo một job trong bảng `export_jobs` (chép nội dung sơ đồ ngay trong CSDL) và trả 202; worker là tiến trình riêng (cùng jar, profile `worker`, không có web server) lấy job bằng `FOR UPDATE SKIP LOCKED` có hạn giữ việc, vẽ rồi lưu file; client hỏi trạng thái rồi tải file. Worker chết giữa chừng thì job được worker khác lấy lại, không mất. Việc vẽ tốn CPU không chen vào luồng xử lý request của API.
-- **Phiên bản lưu theo nội dung** ([ADR-0009](docs/adr/0009-luu-phien-ban-theo-noi-dung.md)): mỗi nội dung khác nhau của một sơ đồ lưu một lần trong `diagram_contents`, khóa là sơ đồ và SHA-256 của nội dung (app tính khi ghi sơ đồ); phiên bản chỉ giữ hash. Bản sao lưu tự động khi khôi phục hay một lần lưu không có gì thay đổi chỉ thêm một dòng nhỏ. Snapshot vẫn là một câu lệnh chép trong CSDL; không dùng chung nội dung giữa các sơ đồ, nên không có kênh phụ giữa người dùng và không cần job dọn rác.
-- **Cộng tác theo thao tác** ([ADR-0010](docs/adr/0010-cong-tac-theo-thao-tac.md)): client gửi một lô thao tác trên từng phần tử (`node.update`, `edge.add`, `node.remove`...) qua `PATCH /diagrams/{id}/content`; server khóa dòng sơ đồ, áp lô lên bản mới nhất, ghi nội dung và ghi lô vào nhật ký `diagram_ops` trong một transaction. Hai người sửa hai phần tử khác nhau không còn 409. Sau commit, người đang theo dõi sơ đồ nhận thay đổi qua WebSocket STOMP (xác thực trong khung CONNECT, quyền kiểm tra khi SUBSCRIBE và kiểm tra lại khi quyền đổi); giữa các instance, sự kiện đi qua Redis pub/sub. Mỗi instance giao sự kiện của một sơ đồ theo thứ tự version (sự kiện tới sớm chờ version trước nó tối đa 100 ms). Client lỡ sự kiện thì bắt kịp bằng `GET /diagrams/{id}/ops?since=`.
+- **Phiên bản lưu theo nội dung** ([ADR-0009](docs/adr/0009-luu-phien-ban-theo-noi-dung.md)): `diagram_contents` lưu nội dung theo khóa `(diagram_id, SHA-256)`. Các phiên bản trùng nội dung trong một sơ đồ cùng trỏ đến một bản JSON. Migration V8 điền hash cho sơ đồ cũ và đặt `diagrams.content_hash` thành `NOT NULL`. Snapshot dùng hash có sẵn và chép nội dung trong một câu SQL.
+- **Cộng tác theo thao tác.** Migration V9 thêm nhật ký `diagram_ops`. Khi nhận `PATCH /diagrams/{id}/content`, server khóa dòng sơ đồ, áp lô thao tác lên bản mới nhất và ghi sơ đồ cùng nhật ký trong một transaction. Sau commit, WebSocket STOMP phát sự kiện đến các phiên đang theo dõi. Redis pub/sub chuyển sự kiện giữa các instance. Từ `v2.8.1`, sự kiện đến sớm được giữ tối đa 100 ms để chờ version còn thiếu. Nếu vẫn thiếu version, client bắt kịp bằng `GET /diagrams/{id}/ops?since=`. [ADR-0010](docs/adr/0010-cong-tac-theo-thao-tac.md)
 - **Dữ liệu sơ đồ là kiểu `DiagramData`** (kiểm tra cấu trúc `nodes`/`edges` và 2 MB khi tạo từ request), loại sơ đồ là enum `DiagramType`. Body request lớn hơn 4 MB bị từ chối (413) trước khi được đọc ([ADR-0005](docs/adr/0005-ra-soat-gia-co-sau-b3.md)).
 - **Schema do Flyway quản lý**, Hibernate chỉ kiểm tra schema khớp với entity (`ddl-auto: validate`). CSDL gồm tám bảng: `users`, `refresh_tokens`, `diagrams`, `diagram_versions`, `diagram_contents`, `diagram_shares`, `export_jobs`, `diagram_ops`.
 
@@ -132,8 +134,8 @@ Mọi endpoint có tiền tố `/api/v1`. Đặc tả đầy đủ (request, res
 | | PUT | `/diagrams/{id}` | Cập nhật sơ đồ, kèm `version` | Chủ hoặc link edit |
 | | DELETE | `/diagrams/{id}` | Xóa sơ đồ | Chủ |
 | Cộng tác | PATCH | `/diagrams/{id}/content` | Áp một lô thao tác trên từng phần tử, kèm `baseVersion` | Chủ hoặc link edit |
-| | GET | `/diagrams/{id}/ops?since=` | Các lô thao tác sau một version, để bắt kịp; 410 thì tải lại sơ đồ | Chủ hoặc có link |
-| | WebSocket | `/ws` (STOMP) | CONNECT kèm `Authorization` hoặc `X-Share-Token`, SUBSCRIBE `/topic/diagrams/{id}` để nhận thay đổi | Xem được sơ đồ, có tài khoản hoặc link |
+| | GET | `/diagrams/{id}/ops?since=` | Các lô thao tác sau một version. Với 410, client tải lại sơ đồ | Chủ, người có link hoặc người đã đăng nhập xem sơ đồ công khai |
+| | WebSocket | `/ws` (STOMP) | CONNECT kèm `Authorization: Bearer <token>` hoặc `X-Share-Token`, rồi SUBSCRIBE `/topic/diagrams/{id}` để nhận thay đổi | Như `GET .../ops` |
 | Phiên bản | GET | `/diagrams/{id}/versions` | Danh sách phiên bản, mới nhất trước | Chủ hoặc có link |
 | | POST | `/diagrams/{id}/versions` | Lưu phiên bản mới kèm ghi chú | Chủ hoặc link edit |
 | | GET | `/diagrams/{id}/versions/{version_id}` | Chi tiết một phiên bản (bất biến, client được giữ mãi) | Chủ hoặc có link |
@@ -208,7 +210,7 @@ Xuất sơ đồ cần tiến trình worker (B6, [ADR-0008](docs/adr/0008-xuat-s
 
 Số liệu cho việc đo hiệu năng (Spring Boot Actuator) nằm trên cổng quản trị riêng, chỉ nghe `127.0.0.1`: `http://127.0.0.1:9090/actuator/prometheus` và `/actuator/health` (đổi cổng bằng `MANAGEMENT_PORT`). Cổng API không có endpoint Actuator nào; trong container, cổng quản trị không mở ra ngoài.
 
-| Biến trong `.env` | Ý nghĩa |
+| Biến môi trường hoặc thuộc tính Spring | Ý nghĩa |
 |---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Tài khoản và tên CSDL; mật khẩu chỉ có tác dụng ở lần đầu tạo volume |
 | `POSTGRES_PORT`, `APP_PORT` | Cổng mở ra máy cho CSDL và app |
@@ -222,6 +224,7 @@ Số liệu cho việc đo hiệu năng (Spring Boot Actuator) nằm trên cổn
 | `DIAGRAMIO_RATELIMIT_ENABLED` và `diagramio.rate-limit.*` | Giới hạn tần suất (mặc định bật): `credentials-per-ip`, `refresh-per-ip`, `login-failures-per-email`, mỗi giới hạn có `capacity` và `period` |
 | `DIAGRAMIO_AUTH_HASHING_MAXCONCURRENT` | Số phép băm mật khẩu tối đa chạy cùng lúc mỗi instance (mặc định 0: một nửa số CPU, ít nhất 1); chờ quá `diagramio.auth.hashing.max-wait` (1 giây) thì 503 |
 | `diagramio.export.*` | Xuất sơ đồ: `mode` (`async` mặc định, `sync` chỉ để đo), `max-pending-per-requester` (5), `max-attempts` (3), `lease` (60s), `retention` (24h), `max-image-side` (4096), `max-image-pixels` |
+| `diagramio.collab.*` | `kept-batches` giữ 500 lô gần nhất mỗi sơ đồ, `reorder-wait` chờ version còn thiếu tối đa 100 ms, `max-subscriptions` giới hạn 16 sơ đồ mỗi kết nối |
 | `WORKER_THREADS`, `WORKER_MEMORY` | Số luồng vẽ của mỗi worker (mặc định 1) và RAM của container worker (mặc định `1g`) |
 | `JAVA_TOOL_OPTIONS` | Cờ JVM trong container; image đặt sẵn `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` |
 | `SHUTDOWN_TIMEOUT` | Thời gian tối đa để phục vụ nốt request đang chạy khi app nhận SIGTERM (mặc định `20s`) |
@@ -231,7 +234,7 @@ Chạy nhiều instance sau Nginx (B4, [ADR-0006](docs/adr/0006-mo-rong-ngang-sa
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d --build --scale app=3
-bash deploy/rolling-restart.sh   # khởi động lại lần lượt từng instance, không rơi request nào
+bash deploy/rolling-restart.sh   # khởi động lại lần lượt từng instance
 ```
 
 - Nginx nhận ở `APP_PORT` và chia tải cho các instance (`least_conn`); instance không mở cổng nào ra máy. Nhiều instance thì cache chạy chế độ `two-level` (file override đặt sẵn). Tổng số kết nối CSDL không tăng theo số instance: đặt `APP_POOL_SIZE` bằng tổng chia số instance.
@@ -239,6 +242,7 @@ bash deploy/rolling-restart.sh   # khởi động lại lần lượt từng ins
 - Nhận SIGTERM, instance báo không sẵn sàng, thôi nhận kết nối mới, phục vụ nốt request đang chạy (tối đa `SHUTDOWN_TIMEOUT`) rồi mới tắt.
 - `rolling-restart.sh`: với từng instance, Nginx thôi gửi tới nó, chờ request dở xong, Docker tắt êm rồi bật lại, chờ readiness, rồi Nginx gửi lại; chờ thêm `SETTLE_SECONDS` (mặc định 60) cho JVM vừa khởi động ấm lên rồi mới sang instance kế tiếp. Script chỉ khởi động lại container đang chạy; Docker Compose không có cập nhật cuốn chiếu sang image mới (ADR-0006).
 - Một instance chết đột ngột: Nginx chuyển GET, PUT, DELETE sang instance khác; POST, PATCH đã gửi tới instance đó thì client nhận 502, không gửi lại để tránh tạo trùng.
+- Client cộng tác nối WebSocket tại `/api/v1/ws` qua cùng cổng API. Khi một instance tắt có kế hoạch, phiên WebSocket nhận mã đóng 1001 và có thể nối lại qua Nginx rồi bắt kịp bằng `ops?since=`. [Luồng cộng tác](docs/luong-nghiep-vu.md#12-cộng-tác-theo-thao-tác)
 - Giới hạn tần suất dùng chung cho cả cụm (bucket trên Redis, B5). Nginx ghi đè `X-Forwarded-For` bằng địa chỉ thật của client, nên client không tự đổi được địa chỉ của mình; đặt proxy khác phía trước thì proxy đó cũng phải ghi đè header này và khai báo trong `DIAGRAMIO_HTTP_TRUSTEDPROXIES`.
 
 Thử nhanh bằng `curl`:
@@ -277,7 +281,7 @@ Việc thường làm khác:
 
 ## 6. Đo hiệu năng
 
-Pha 2 đo bằng bộ đo trong [bench/](bench/README.md), chạy lại được từ một notebook Kaggle trắng; phương pháp và lý do của từng lựa chọn ở [ADR-0001](docs/adr/0001-phuong-phap-do.md):
+Pha 2 đo bằng bộ đo trong `bench/`. Notebook trong repo đã đặt sẵn ma trận tổng kết `final`. [Notebook chạy lại](bench/kaggle/diagramio-bench.ipynb) · [Hướng dẫn](bench/README.md) · [Phương pháp đo](docs/adr/0001-phuong-phap-do.md)
 
 - Kaggle Notebook CPU (4 vCPU): 3 vCPU cho hệ thống được đo (app, PostgreSQL, Redis), 1 vCPU cho máy tạo tải k6.
 - Dữ liệu sinh xác định: 2.000 user, 50.000 sơ đồ (2% là sơ đồ 0,5-1,5 MB), khoảng 150.000 phiên bản, 20.000 link; mỗi lần đo chép lại CSDL mẫu.
@@ -309,9 +313,10 @@ Các cấu hình so sánh (mỗi cấu hình là một tag, cấu hình bật/t�
 | C3, C4x1, C4x3, C4x3h | `v2.4.1` | B4 sau ba sửa đổi phiên `b4` cho thấy cần; C4x3h: 3 instance, mỗi instance heap 2 GB | `b4r` |
 | C4x1, C5, C5n2 | `v2.5-b5` | B5: một instance sau Nginx, cờ B5 tắt (C4x1) so với giới hạn tần suất cộng bulkhead 1 (C5) hoặc 2 (C5n2) phép băm cùng lúc; W5 = W2 cộng bão đăng nhập | `b5` |
 | C6s, C6, C6w2 | `v2.6-b6` | B6: một instance sau Nginx, xuất đồng bộ trong request (C6s) so với hàng đợi và 1 (C6) hoặc 2 (C6w2) worker; W6 = W2 cộng 30 yêu cầu xuất PNG sơ đồ lớn, W6k: giết một worker giữa chừng | `b6` |
-| C6, C6i, C6w2i | `v2.6.1` | B6 đo lại: worker `nice 10` so với SCHED_IDLE (1 hoặc 2 worker); C6i chỉ đạt QA-P4 1/2 lượt, C6w2i không đạt | [`b6r`](bench/results/20261214-124227-b6r/report.md) |
-| C6, C7, C7z | `v2.6.1`, `v2.7-b7` | B7: mỗi phiên bản một bản sao `data` (C6) so với lưu theo nội dung, nén pglz (C7) hoặc LZ4 (C7z, cấu hình của CSDL); WH = sinh lịch sử 1.000 sơ đồ × 50 lần sửa rồi lưu, kèm khôi phục | `b7` |
-| C7, C8, C8x3 | `v2.7.1`, `v2.8-b8` | B8: 20 và 50 người cùng sửa một sơ đồ (W4), đọc rồi PUT cả sơ đồ (C7) so với PATCH thao tác cộng WebSocket ở 1 (C8) hoặc 3 instance sau Nginx (C8x3) | `b8` |
+| C6, C6i, C6w2i | `v2.6.1` | B6 đo lại: một worker `nice 10` (C6), một worker SCHED_IDLE (C6i) và hai worker SCHED_IDLE (C6w2i) | [`b6r`](bench/results/20261214-124227-b6r/report.md) |
+| C6, C7, C7z | `v2.6.1`, `v2.7-b7` | B7: mỗi phiên bản một bản sao `data` (C6) so với lưu theo nội dung, nén pglz (C7) hoặc LZ4 (C7z). WH sinh lịch sử 1.000 sơ đồ × 50 lần sửa rồi lưu, kèm khôi phục | [`b7`](bench/results/20261207-201055-b7/report.md) |
+| C7, C8, C8x3 | `v2.7.1`, `v2.8-b8` | B8: 20 và 50 người cùng sửa một sơ đồ (W4), đọc rồi PUT cả sơ đồ (C7) so với PATCH thao tác cộng WebSocket ở 1 (C8) hoặc 3 instance sau Nginx (C8x3) | [`b8`](bench/results/20261213-044756-b8/report.md) |
+| C0, Cf, Cf3h | `v2.0-m0`, `v2.8.1` | Lượt cuối: W1–W3 trên C0 và Cf (một instance). W4, W7 và W7r trên Cf3h (ba instance, heap 2 GiB mỗi instance) | [`final`](bench/results/20261213-135759-final/report.md) |
 
 Kết quả B1, B2 (phiên `b12`, Kaggle Intel Xeon 2,20 GHz, khác máy của phiên M0 nên C0 cũng khác; chỉ so trong cùng phiên), chi tiết ở [docs/pha-2/ket-qua.md](docs/pha-2/ket-qua.md):
 
@@ -366,6 +371,8 @@ Kết quả B6 (phiên `b6`, [ket-qua.md](docs/pha-2/ket-qua.md) mục 10), W2 4
 
 Hàng đợi giữ được API và không mất job nào, kể cả khi worker bị `kill -9` giữa lúc vẽ. Mức "p95 tăng không quá 20%" của QA-P4 chưa đạt: worker vẽ trên chính các CPU của API, và hạ độ ưu tiên (`nice`) không tách được hai luồng hyper-thread của một nhân. Worker thứ hai trên cùng máy không xuất nhanh hơn mà làm API chậm thêm; khi chạy thật, worker nên có CPU riêng.
 
+Lượt đo lại `b6r` xuất đủ 30/30 file ở mỗi lượt. So trong cùng phiên, p95 của các API khác tăng 94% với một worker `nice 10`, 29% với một worker SCHED_IDLE và 84% với hai worker SCHED_IDLE. Một worker SCHED_IDLE đạt ngưỡng QA-P4 (p95 tăng tối đa 20%) ở một trong hai lượt. [Kết quả B6r](docs/pha-2/ket-qua.md#107-đo-lại-với-sched_idle-ma-trận-b6r-tùy-chọn)
+
 Phiên Kaggle `b7` đo WH trên 1.000 sơ đồ, mỗi sơ đồ 50 lần sửa khoảng 2% rồi lưu phiên bản, kèm khôi phục. W3 đo độ trễ với sơ đồ lớn ở 20 req/s. [Kết quả B7](docs/pha-2/ket-qua.md#11-b7-lưu-phiên-bản-theo-nội-dung) · [Báo cáo phiên](bench/results/20261207-201055-b7/report.md)
 
 | | Trước B7 | B7 (pglz) | B7 với LZ4 |
@@ -375,9 +382,11 @@ Phiên Kaggle `b7` đo WH trên 1.000 sơ đồ, mỗi sơ đồ 50 lần sửa 
 | p95 lưu phiên bản (W3) | 47,0 ms | 60,2 ms (+28%)¹ | 56,7 ms |
 | p95 khôi phục / xem phiên bản (W3) | 73,0 / 39,4 ms | 71,9 / 38,7 ms | 77,2 / 40,9 ms |
 
-¹ Do CSDL phải băm các sơ đồ ghi trước B7 ở mỗi lần snapshot, không phải do khử trùng lặp (WH, nơi mọi sơ đồ đã có hash, không chậm đi). Migration V8 điền hash một lần, snapshot không còn băm trong CSDL ([ADR-0009](docs/adr/0009-luu-phien-ban-theo-noi-dung.md) mục 7).
+¹ Trong phiên `b7`, snapshot phải tính hash cho sơ đồ cũ còn thiếu hash. V8 điền các hash đó một lần. W3 ở phiên `final` sau V8 ghi nhận p95 lưu phiên bản **50,9 ms**. Hai phép đo chạy ở hai phiên riêng, nên 50,9 ms chỉ cho thấy xu hướng sau sửa. [Đo lại B7 sau V8](docs/pha-2/ket-qua.md#132-b7-sau-migration-v8)
 
 **QA-ST1 chưa đạt mục tiêu giảm ít nhất 50%.** WH có 15,3% bản trùng và B7 gộp được đúng các bản này. Giữ pglz mặc định vì LZ4 làm dung lượng WH tăng 17% so với C7. Migration V7 mất 46,9 giây trên 148.345 phiên bản. [Chi tiết dung lượng, độ trễ và migration](docs/pha-2/ket-qua.md#112-dung-lượng-qa-st1)
+
+Phiên `b8` đo trên một sơ đồ khoảng 50 KB. Ở mức 20 người sửa, PATCH giảm tỉ lệ 409 từ **88,3% xuống 0%** và lượng dữ liệu gửi mỗi lần sửa từ **417 KB xuống 117 B**. Phiên này cũng phát hiện sự kiện đến sai thứ tự ở ba instance. Bản sửa `v2.8.1` được đo lại trong `final`. Ở ba instance, p95 lan truyền là **47 ms** với 20 người và **232 ms** với 50 người, vượt ngưỡng QA-C1 200 ms ở mức 50 người. [Kết quả B8](docs/pha-2/ket-qua.md#124-phiên-kaggle-b8) · [Đo lại sau bản sửa](docs/pha-2/ket-qua.md#134-w4-kiểm-tra-lại-thứ-tự-sự-kiện-trên-3-instance)
 
 Số đo pha 1 (Locust trên Kaggle, commit `ca41f27`) được giữ trong [docs/pha-1/kiem-thu-tai-locust.md](docs/pha-1/kiem-thu-tai-locust.md) để tham khảo. Không so trực tiếp với pha 2: Locust, app và CSDL dùng chung CPU, kịch bản 100% ghi trên CSDL gần rỗng. Cùng chuỗi request ở 10 người dùng, Locust chỉ đẩy được 330 req/s còn k6 đẩy được 1.503 req/s, tức là số pha 1 chủ yếu đo giới hạn của công cụ tạo tải.
 
@@ -389,7 +398,7 @@ Số đo pha 1 (Locust trên Kaggle, commit `ca41f27`) được giữ trong [doc
 
 ## 7. Pha 2: tiến độ và kết quả
 
-Kế hoạch chi tiết: [docs/ke-hoach-pha-2.md](docs/ke-hoach-pha-2.md). Các việc còn lại và cách làm: [docs/viec-tiep-theo.md](docs/viec-tiep-theo.md).
+Đã hoàn thành các lượt đo B1–B8, lượt đo tổng và báo cáo bàn giao. Các mục tiêu chất lượng được đánh giá riêng theo từng kịch bản. [Kế hoạch](docs/ke-hoach-pha-2.md) · [Bàn giao](docs/viec-tiep-theo.md) · [Bảng QA sau lượt cuối](docs/pha-2/ket-qua.md#135-bảng-qa-sau-lượt-cuối)
 
 | Phần | Bài toán | Trạng thái | ADR |
 |---|---|---|---|
@@ -398,17 +407,27 @@ Kế hoạch chi tiết: [docs/ke-hoach-pha-2.md](docs/ke-hoach-pha-2.md). Các 
 | B2 | Đường đọc sơ đồ luôn chạm CSDL; client mở lại vẫn nhận lại toàn bộ nội dung | Xong, đã đo; sửa 2 lỗi phiên đo phát hiện, đo lại ở `b3`: không còn 409 sai | [0003](docs/adr/0003-cache-hai-tang-etag.md) |
 | B3 | Mọi request có `X-Share-Token` đều tra CSDL, trong khi thu hồi phải có hiệu lực ngay | Xong, đã đo: SQL mỗi request của W2 −20% | [0004](docs/adr/0004-cache-token-chia-se.md) |
 | Rà soát | Gia cố sau B3: giới hạn body, khởi động khi Redis chết, bộ nhớ cache, CI, image | Xong | [0005](docs/adr/0005-ra-soat-gia-co-sau-b3.md) |
-| B4 | Chạy nhiều instance sau Nginx, tắt máy êm, sẵn sàng khi một instance chết | Đo lại ở phiên cuối: W7 có 1–2 POST 5xx (tỷ lệ dưới 0,01%; hồi phục 1–4 s), vẫn đạt QA-A1 <1%; W7r không lỗi nhưng không ổn định lại trong cửa sổ đo. QA-S1 không đạt trên một máy dùng chung CPU. | [0006](docs/adr/0006-mo-rong-ngang-san-sang.md) |
+| B4 | Chạy nhiều instance sau Nginx, tắt máy êm, sẵn sàng khi một instance chết | W7 có 1–2 lỗi POST mỗi lượt (dưới 0,01%) và hồi phục sau 1–4 giây, đạt QA-A1. W7r hoàn tất mọi request, độ trễ chưa ổn định lại trong cửa sổ đo. QA-S1 không đạt trên một máy dùng chung CPU. | [0006](docs/adr/0006-mo-rong-ngang-san-sang.md) |
 | B5 | Đăng nhập (BCrypt) chiếm hết CPU, không chống dò mật khẩu, refresh token bị đánh cắp vẫn dùng được | Xong, đã đo: bão đăng nhập không còn làm sụp hệ thống (p95 các endpoint khác 10,5 giây → 31 ms), chặn đúng sau 5 lần sai; mức tăng p95 ≤ 20% chưa đạt trên máy 3 CPU | [0007](docs/adr/0007-bao-ve-dang-nhap.md) |
-| B6 | Xuất PNG/SVG/PDF là việc nặng (hàng trăm ms tới vài giây CPU mỗi sơ đồ lớn), vẽ trong request làm chậm cả hệ thống | Xong, đã đo: vẽ trong request làm app hết heap, p95 các endpoint khác lên 238 ms; hàng đợi giữ ở 18 ms, mọi job xong kể cả khi giết worker; mức tăng p95 ≤ 20% chưa đạt khi worker chung CPU với API | [0008](docs/adr/0008-xuat-so-do-bat-dong-bo.md) |
+| B6 | Xuất sơ đồ trong request làm chậm các API khác | Hàng đợi hoàn tất 30/30 job, kể cả khi worker bị tắt giữa chừng. `b6r` cho thấy một worker SCHED_IDLE chỉ đạt QA-P4 ở 1/2 lượt. | [0008](docs/adr/0008-xuat-so-do-bat-dong-bo.md) |
 | B7 | Mỗi phiên bản là một bản sao đầy đủ của `data`, kể cả bản sao lưu khi khôi phục | WH giảm 15%, dưới mục tiêu giảm 50%. W3 sau V8 có p95 snapshot 50,9 ms; đây là đối chiếu giữa hai phiên, không cô lập được tác động riêng của V8. | [0009](docs/adr/0009-luu-phien-ban-theo-noi-dung.md) |
 | B8 | Hai người cùng sửa thì người lưu sau nhận 409; mỗi lần sửa gửi lại cả sơ đồ; không thấy thay đổi của nhau (tùy chọn) | W4 cuối trên 3 instance: 20 người, 0% 409, lan truyền p95 47 ms; 50 người, 0% 409 nhưng p95 232 ms. Bản sửa `v2.8.1` không ghi nhận gap/missed/late; 50 người vượt QA-C1. | [0010](docs/adr/0010-cong-tac-theo-thao-tac.md) |
 
 ### Kết quả tổng C0 → C-final
 
-Lượt cuối cùng chạy trong một phiên Kaggle trên cùng dữ liệu: C0 (`v2.0-m0`) so với C-final (`v2.8.1`). W2 sức chứa theo SLO tăng từ 200 lên 400 req/s; W3 p95 ở 20 req/s giảm 171,5 → 117,9 ms nhưng vẫn trên 100 ms. Ở W2 tải cố định 400 req/s, C0 quá tải (264 req/s thực), còn C-final xử lý đủ 400; vì vậy p95 của hai cấu hình không phải phép so cùng mức phục vụ. W7r không mất request nhưng không ổn định lại trong khoảng đo. Chi tiết số liệu, QA và giới hạn: [báo cáo kết quả](docs/pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final), [báo cáo Kaggle đầy đủ](bench/results/20261213-135759-final/report.md).
+Phiên `final` đo C0 (`v2.0-m0`) và C-final (`v2.8.1`) trên cùng máy Kaggle và dữ liệu. Cả hai chạy một instance trong W1–W3.
 
-Notebook Kaggle công khai: [notebookb7 – Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output) (bản sao chạy ma trận cuối; kết quả tải xuống trong tab Output).
+| Kịch bản / chỉ số | C0 | C-final |
+|---|---:|---:|
+| W1, 50 người dùng ảo: thông lượng | 909 req/s | 929 req/s |
+| W2, sức chứa theo SLO | 200 req/s | **400 req/s** (hai lượt 200–600) |
+| W2, thông lượng ở mức tải 400 req/s | 264 req/s (quá tải) | **400 req/s** |
+| W3, p95 ở 20 req/s | 171,5 ms | **117,9 ms** |
+| W3, p95 lưu phiên bản ở 20 req/s | 161,7 ms | **50,9 ms** |
+
+Ở W2, hai lượt đo sức chứa C-final còn dao động và k6 gần giới hạn CPU. Ở mức tải cố định 400 req/s, C0 quá tải nên chỉ đối chiếu thông lượng. W3 giảm 31% p95 chung và vẫn vượt ngưỡng 100 ms ở 20 req/s. [Phân tích lượt cuối và các giới hạn](docs/pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final)
+
+[Báo cáo Kaggle đầy đủ](bench/results/20261213-135759-final/report.md) · [Notebook Kaggle công khai và Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output) · [Slide tổng kết pha 2](docs/pha-2/output/bao-cao-pha-2-kaggle-final.pptx)
 
 Kết quả không phụ thuộc phần cứng (đo bằng test, sơ đồ 50 KB):
 
@@ -423,12 +442,15 @@ Kết quả không phụ thuộc phần cứng (đo bằng test, sơ đồ 50 KB
 | `GET /diagrams/{id}` kèm `X-Share-Token`, `GET /shares/{token}` | 2 câu | 0 câu khi trúng cache |
 | `GET /diagrams/{id}` mở lại, sơ đồ chưa đổi | Gửi lại toàn bộ `data` | 304, không có body |
 | `POST /diagrams/{id}/exports` (B6, chưa có trước đó) | | 3 câu (quyền, đếm job đang chờ, `INSERT ... SELECT`) / 0 |
+| `PATCH /diagrams/{id}/content` (B8, chủ sửa một phần tử) | — | 4 / 2 |
+| `GET /diagrams/{id}/ops?since=` (B8, bắt kịp hai lô) | — | 2 / 0 |
 
 ## 8. Tài liệu liên quan
 
 - [docs/openapi.yaml](docs/openapi.yaml): đặc tả API dạng OpenAPI 3.1. Xem trực quan bằng cách mở file trong [Swagger Editor](https://editor.swagger.io) (File, Import file) hoặc extension OpenAPI của VS Code.
-- [docs/luong-nghiep-vu.md](docs/luong-nghiep-vu.md): flowchart các luồng xác thực, phân quyền, cập nhật sơ đồ, phiên bản, chia sẻ và xuất sơ đồ.
-- [docs/viec-tiep-theo.md](docs/viec-tiep-theo.md): tiến độ và cách làm các việc còn lại của pha 2 (lượt đo cuối, tài liệu).
+- Sơ đồ C4 và cách triển khai đến `v2.8.1` trong [kiến trúc pha 2](docs/pha-2/kien-truc.md).
+- Các luồng xác thực, phân quyền, sơ đồ, phiên bản, chia sẻ, xuất file và cộng tác trong [luồng nghiệp vụ](docs/luong-nghiep-vu.md).
+- Kết quả, các mục tiêu còn giới hạn và hạng mục tùy chọn trong [tài liệu bàn giao pha 2](docs/viec-tiep-theo.md).
 - [docs/ke-hoach-pha-2.md](docs/ke-hoach-pha-2.md): kế hoạch pha 2; [docs/pha-2/danh-gia-hien-trang.md](docs/pha-2/danh-gia-hien-trang.md): đánh giá hiện trạng và số đo C0.
 - [docs/adr/](docs/adr/): ADR-0001 (phương pháp đo), ADR-0002 (truy cập dữ liệu), ADR-0003 (cache hai tầng, ETag), ADR-0004 (cache token chia sẻ), ADR-0005 (rà soát và gia cố), ADR-0006 (nhiều instance, sẵn sàng), ADR-0007 (bảo vệ đăng nhập), ADR-0008 (xuất sơ đồ bất đồng bộ), ADR-0009 (lưu phiên bản theo nội dung), ADR-0010 (cộng tác theo thao tác).
 - [bench/README.md](bench/README.md): cách chạy bộ đo trên Kaggle và trên máy.
