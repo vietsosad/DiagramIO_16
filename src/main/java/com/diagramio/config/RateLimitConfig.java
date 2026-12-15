@@ -51,20 +51,30 @@ public class RateLimitConfig {
     }
 
     /**
-     * {@code PasswordHasher} chính: BCrypt sau bulkhead. Tắt bulkhead thì trần là {@code Integer.MAX_VALUE} (không bao
-     * giờ chờ), vẫn đo số phép băm chạy cùng lúc để so với lúc bật.
+     * {@code PasswordHasher} chính: BCrypt sau bulkhead, cộng trần CPU khi {@code cpu-share} lớn hơn 0 (ADR-0007 mục
+     * 3b). Tắt bulkhead thì trần số phép băm là {@code Integer.MAX_VALUE} (không bao giờ chờ), vẫn đo số phép băm chạy
+     * cùng lúc để so với lúc bật.
      */
     @Bean
     @Primary
     public PasswordHasher boundedPasswordHasher(BCryptPasswordHasher bcrypt, PasswordHashingProperties properties,
                                                 MeterRegistry registry) {
-        if (!properties.bulkhead()) {
-            log.warn("Bulkhead BCrypt đang tắt (diagramio.auth.hashing.bulkhead=false)");
-            return new BoundedPasswordHasher(bcrypt, Integer.MAX_VALUE, properties.maxWait(), registry);
+        int cpus = Runtime.getRuntime().availableProcessors();
+        double budgetCores = properties.cpuBudgetCores();
+        if (budgetCores > 0) {
+            log.info("Trần CPU cho BCrypt: trung bình {} nhân ({} của {} CPU), tối đa {} phép băm liền nhau",
+                    String.format("%.2f", budgetCores), properties.cpuShare(), cpus, properties.cpuBurst());
         }
-        int maxConcurrent = properties.effectiveMaxConcurrent();
-        log.info("Bulkhead BCrypt: tối đa {} phép băm cùng lúc ({} CPU), chờ tối đa {}", maxConcurrent,
-                Runtime.getRuntime().availableProcessors(), properties.maxWait());
-        return new BoundedPasswordHasher(bcrypt, maxConcurrent, properties.maxWait(), registry);
+        int maxConcurrent;
+        if (properties.bulkhead()) {
+            maxConcurrent = properties.effectiveMaxConcurrent();
+            log.info("Bulkhead BCrypt: tối đa {} phép băm cùng lúc ({} CPU), chờ tối đa {}", maxConcurrent, cpus,
+                    properties.maxWait());
+        } else {
+            log.warn("Bulkhead BCrypt đang tắt (diagramio.auth.hashing.bulkhead=false)");
+            maxConcurrent = Integer.MAX_VALUE;
+        }
+        return new BoundedPasswordHasher(bcrypt, maxConcurrent, properties.maxWait(), budgetCores,
+                properties.cpuBurst(), registry);
     }
 }

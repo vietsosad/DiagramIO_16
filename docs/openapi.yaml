@@ -85,8 +85,9 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-          description: Đang có quá nhiều phép băm mật khẩu chạy cùng lúc; thử lại
-            sau Retry-After giây; lần thử này không bị tính là sai
+          description: "Đang có quá nhiều phép băm mật khẩu (quá số phép băm cùng\
+            \ lúc, hoặc quá trần CPU dành cho băm); thử lại sau Retry-After giây;\
+            \ lần thử này không bị tính là sai"
           headers:
             Retry-After:
               description: Số giây nên chờ trước khi thử lại
@@ -229,8 +230,8 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-          description: Đang có quá nhiều phép băm mật khẩu chạy cùng lúc; thử lại
-            sau Retry-After giây
+          description: "Đang có quá nhiều phép băm mật khẩu (quá số phép băm cùng\
+            \ lúc, hoặc quá trần CPU dành cho băm); thử lại sau Retry-After giây"
           headers:
             Retry-After:
               description: Số giây nên chờ trước khi thử lại
@@ -1448,8 +1449,9 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-          description: "Đang có quá nhiều phép băm mật khẩu chạy cùng lúc (B5); thử\
-            \ lại sau Retry-After giây, mật khẩu chưa đổi"
+          description: "Đang có quá nhiều phép băm mật khẩu (B5: quá số phép băm cù\
+            ng lúc, hoặc quá trần CPU dành cho băm); thử lại sau Retry-After giây,\
+            \ mật khẩu chưa đổi"
           headers:
             Retry-After:
               description: Số giây nên chờ trước khi thử lại

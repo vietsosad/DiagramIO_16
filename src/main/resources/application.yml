@@ -135,6 +135,11 @@ diagramio:
       bulkhead: true
       max-concurrent: 0
       max-wait: 1s
+      # Trần CPU trung bình cho băm (ADR-0007 mục 3b): phần của số CPU JVM thấy (0,1 trên 3 CPU là 0,3 nhân), 0 là
+      # không có trần. Một phép băm được đặt lượt trước; lượt quá max-wait thì 503 ngay, Retry-After tới lượt kế tiếp.
+      # cpu-burst: số phép băm được chạy liền nhau sau một lúc rảnh
+      cpu-share: 0
+      cpu-burst: 3
 
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-please-change-it-32chars}

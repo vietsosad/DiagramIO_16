@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.diagramio.domain.auth.PasswordHasher;
 import com.diagramio.domain.exception.ServiceUnavailableException;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -14,6 +17,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +62,7 @@ class BoundedPasswordHasherTest {
         // Chờ hết maxWait rồi mới từ chối, và không băm gì
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(190));
         assertThat(slow.calls.get()).isEqualTo(2);
-        assertThat(registry.get("diagramio.password_hashing.rejected").counter().count()).isEqualTo(1.0);
+        assertThat(rejected("concurrency").count()).isEqualTo(1.0);
         assertThat(registry.get("diagramio.password_hashing.wait").timer().count()).isEqualTo(3);
 
         slow.release.countDown();
@@ -81,7 +85,7 @@ class BoundedPasswordHasherTest {
 
         assertThat(first.get(5, TimeUnit.SECONDS)).isTrue();
         assertThat(waiting.get(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(registry.get("diagramio.password_hashing.rejected").counter().count()).isZero();
+        assertThat(rejected("concurrency").count()).isZero();
     }
 
     @Test
@@ -103,7 +107,7 @@ class BoundedPasswordHasherTest {
             assertThatThrownBy(() -> hasher.hash("x")).isInstanceOf(IllegalStateException.class);
         }
         assertThat(active()).isZero();
-        assertThat(registry.get("diagramio.password_hashing.rejected").counter().count()).isZero();
+        assertThat(rejected("concurrency").count()).isZero();
     }
 
     @Test
@@ -137,6 +141,188 @@ class BoundedPasswordHasherTest {
     void rejectsANonPositiveLimit() {
         assertThatThrownBy(() -> new BoundedPasswordHasher(slow, 0, Duration.ofSeconds(1), registry))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // --- Trần CPU (ADR-0007 mục 3b): đồng hồ, CPU và giấc ngủ đều giả, nên lịch tính được chính xác
+
+    private static final long MS = 1_000_000L;
+
+    private final AtomicLong wall = new AtomicLong(-7_000 * MS);
+    private final AtomicLong cpu = new AtomicLong(3_000 * MS);
+    private final List<Long> sleeps = new ArrayList<>();
+
+    /** Phép băm giả tốn đúng costMs mili giây CPU. */
+    private PasswordHasher burning(long costMs) {
+        return new PasswordHasher() {
+            @Override
+            public String hash(String rawPassword) {
+                cpu.addAndGet(costMs * MS);
+                return "h";
+            }
+
+            @Override
+            public boolean matches(String rawPassword, String passwordHash) {
+                cpu.addAndGet(costMs * MS);
+                return true;
+            }
+        };
+    }
+
+    private BoundedPasswordHasher budgeted(PasswordHasher delegate, HashingCpuBudget budget, Duration maxWait) {
+        return new BoundedPasswordHasher(delegate, 1, maxWait, budget, registry, wall::get, cpu::get, nanos -> {
+            sleeps.add(nanos);
+            wall.addAndGet(nanos);
+        });
+    }
+
+    @Test
+    void cpuBudgetSpacesHashesByTheirMeasuredCpu() {
+        // 0,5 nhân, burst 1, mỗi phép băm tốn 100 ms CPU: lượt sau cách lượt trước 200 ms
+        HashingCpuBudget budget = new HashingCpuBudget(0.5, 1);
+        BoundedPasswordHasher hasher = budgeted(burning(100), budget, Duration.ofSeconds(1));
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(hasher.matches("p", "h")).isTrue();
+        }
+
+        // Ba request đến liền nhau theo đồng hồ của test: lượt đầu chạy ngay, hai lượt sau chờ tới đúng lịch
+        assertThat(sleeps).containsExactly(200 * MS, 200 * MS);
+        assertThat(registry.get("diagramio.password_hashing.cpu").functionCounter().count()).isEqualTo(0.3);
+        assertThat(registry.get("diagramio.password_hashing.cost").gauge().value()).isEqualTo(0.1);
+        assertThat(rejected("cpu").count()).isZero();
+        assertThat(hasher.cpuBudgetCores()).isEqualTo(0.5);
+        assertThat(active()).isZero();
+    }
+
+    @Test
+    void aTurnBeyondMaxWaitIsRejectedAtOnceWithTheTimeToTheNextTurn() {
+        // 0,1 nhân, mỗi phép băm 100 ms: một lượt mỗi giây
+        HashingCpuBudget budget = new HashingCpuBudget(0.1, 1);
+        AtomicInteger calls = new AtomicInteger();
+        PasswordHasher counting = burning(100);
+        BoundedPasswordHasher hasher = budgeted(new PasswordHasher() {
+            @Override
+            public String hash(String rawPassword) {
+                calls.incrementAndGet();
+                return counting.hash(rawPassword);
+            }
+
+            @Override
+            public boolean matches(String rawPassword, String passwordHash) {
+                calls.incrementAndGet();
+                return counting.matches(rawPassword, passwordHash);
+            }
+        }, budget, Duration.ofMillis(300));
+        hasher.hash("first");
+
+        assertThatThrownBy(() -> hasher.matches("second", "h"))
+                .isInstanceOfSatisfying(ServiceUnavailableException.class, e -> {
+                    assertThat(e).hasMessage("Too many sign-in requests are being processed, please retry");
+                    // Lượt kế tiếp ở giây thứ 1, chờ tối đa 300 ms: thử lại sau 700 ms là vừa
+                    assertThat(e.retryAfter()).isEqualTo(Duration.ofMillis(700));
+                });
+
+        // Từ chối ngay, không chờ, không băm
+        assertThat(sleeps).isEmpty();
+        assertThat(calls).hasValue(1);
+        assertThat(rejected("cpu").count()).isEqualTo(1.0);
+        assertThat(rejected("concurrency").count()).isZero();
+    }
+
+    @Test
+    void aTurnThatTimesOutInTheBulkheadIsGivenBack() throws Exception {
+        HashingCpuBudget budget = new HashingCpuBudget(0.5, 2);   // 200 ms mỗi lượt, 2 lượt liền nhau
+        BoundedPasswordHasher hasher = new BoundedPasswordHasher(slow, 1, Duration.ofMillis(100), budget, registry,
+                wall::get, cpu::get, nanos -> wall.addAndGet(nanos));
+        Future<Boolean> running = pool.submit(() -> hasher.matches("a", "h"));
+        slow.awaitRunning(1);
+
+        assertThatThrownBy(() -> hasher.matches("b", "h")).isInstanceOf(ServiceUnavailableException.class);
+
+        assertThat(rejected("concurrency").count()).isEqualTo(1.0);
+        // Lượt thứ hai của burst được trả lại: lượt kế tiếp vẫn chạy ngay
+        HashingCpuBudget.Reservation next = budget.reserve(wall.get(), 0);
+        assertThat(next.admitted()).isTrue();
+        assertThat(next.waitNanos()).isZero();
+        budget.cancel(next);
+        slow.release.countDown();
+        assertThat(running.get(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void interruptedWhileWaitingForTheTurnIsRejectedAndGivesTheTurnBack() {
+        HashingCpuBudget budget = new HashingCpuBudget(0.5, 1);
+        BoundedPasswordHasher hasher = new BoundedPasswordHasher(burning(100), 1, Duration.ofSeconds(1), budget,
+                registry, wall::get, cpu::get, nanos -> {
+                    throw new InterruptedException();
+                });
+        hasher.hash("first");
+
+        try {
+            assertThatThrownBy(() -> hasher.matches("second", "h")).isInstanceOf(ServiceUnavailableException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        assertThat(rejected("cpu").count()).isEqualTo(1.0);
+        assertThat(registry.get("diagramio.password_hashing.cpu").functionCounter().count()).isEqualTo(0.1);
+        // Lượt bị trả lại: lượt kế tiếp vẫn ở 200 ms sau lượt đầu
+        assertThat(budget.reserve(wall.get(), Long.MAX_VALUE).waitNanos()).isEqualTo(200 * MS);
+    }
+
+    @Test
+    void wallTimeStandsInWhenThreadCpuTimeIsUnavailable() {
+        HashingCpuBudget budget = new HashingCpuBudget(0.5, 1);
+        PasswordHasher eightyMsOfWallTime = new PasswordHasher() {
+            @Override
+            public String hash(String rawPassword) {
+                wall.addAndGet(80 * MS);
+                return "h";
+            }
+
+            @Override
+            public boolean matches(String rawPassword, String passwordHash) {
+                return true;
+            }
+        };
+        BoundedPasswordHasher hasher = new BoundedPasswordHasher(eightyMsOfWallTime, 1, Duration.ofSeconds(1), budget,
+                registry, wall::get, () -> -1, nanos -> wall.addAndGet(nanos));
+
+        hasher.hash("p");
+
+        assertThat(budget.costNanos()).isEqualTo(80.0 * MS);
+        assertThat(registry.get("diagramio.password_hashing.cpu").functionCounter().count()).isEqualTo(0.08);
+    }
+
+    @Test
+    void withoutABudgetTheCpuOfHashesIsStillCounted() {
+        BoundedPasswordHasher hasher = new BoundedPasswordHasher(burning(40), 1, Duration.ofSeconds(1), null, registry,
+                wall::get, cpu::get, nanos -> {
+                    throw new AssertionError("không có trần CPU thì không bao giờ ngủ");
+                });
+
+        hasher.hash("a");
+        hasher.matches("b", "h");
+
+        assertThat(registry.get("diagramio.password_hashing.cpu").functionCounter().count()).isEqualTo(0.08);
+        assertThat(registry.find("diagramio.password_hashing.cost").gauge()).isNull();
+        assertThat(hasher.cpuBudgetCores()).isZero();
+    }
+
+    @Test
+    void theRealCpuClockMeasuresTheCurrentThread() {
+        long before = BoundedPasswordHasher.currentThreadCpuNanos();
+        String hash = new BCryptPasswordHasher().hash("secret123");
+        long after = BoundedPasswordHasher.currentThreadCpuNanos();
+
+        assertThat(hash).startsWith("$2");
+        // HotSpot trên Linux, Windows, macOS đều đo được thời gian CPU của luồng
+        assertThat(before).isNotNegative();
+        assertThat(after).isGreaterThan(before);
+    }
+
+    private Counter rejected(String reason) {
+        return registry.get("diagramio.password_hashing.rejected").tag("reason", reason).counter();
     }
 
     private double active() {

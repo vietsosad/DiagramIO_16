@@ -53,8 +53,8 @@ public class UserController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Chưa đăng nhập (chỉ cầm token chia sẻ là chưa đủ)",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "503", description = "Đang có quá nhiều phép băm mật khẩu chạy cùng lúc (B5); thử lại "
-            + "sau Retry-After giây, mật khẩu chưa đổi",
+    @ApiResponse(responseCode = "503", description = "Đang có quá nhiều phép băm mật khẩu (B5: quá số phép băm cùng "
+            + "lúc, hoặc quá trần CPU dành cho băm); thử lại sau Retry-After giây, mật khẩu chưa đổi",
             headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Số giây nên chờ trước khi thử lại",
                     schema = @Schema(types = "integer")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))

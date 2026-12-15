@@ -32,11 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Auth", description = "Đăng ký, đăng nhập, refresh token, đăng xuất")
 public class AuthController {
 
-    // B5 (ADR-0007): giới hạn tần suất (429) và bulkhead của phép băm mật khẩu (503), đều kèm Retry-After
+    // B5 (ADR-0007): giới hạn tần suất (429), bulkhead và trần CPU của phép băm mật khẩu (503), đều kèm Retry-After
     private static final String PER_ADDRESS = "Quá nhiều request từ cùng một địa chỉ client (đăng nhập và đăng ký dùng "
             + "chung giới hạn, mặc định 20 lần mỗi phút; refresh token 60 lần mỗi phút)";
-    private static final String HASHING_BUSY = "Đang có quá nhiều phép băm mật khẩu chạy cùng lúc; thử lại sau "
-            + "Retry-After giây";
+    private static final String HASHING_BUSY = "Đang có quá nhiều phép băm mật khẩu (quá số phép băm cùng lúc, hoặc "
+            + "quá trần CPU dành cho băm); thử lại sau Retry-After giây";
 
     private final AuthService authService;
 

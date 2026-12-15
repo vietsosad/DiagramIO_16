@@ -43,6 +43,12 @@ class GlobalExceptionHandlerTest {
             throw new ServiceUnavailableException("Share links cannot be changed right now, please retry");
         }
 
+        @GetMapping("/hashing-busy")
+        void hashingBusy() {
+            throw new ServiceUnavailableException("Too many sign-in requests are being processed, please retry",
+                    Duration.ofMillis(2_300));
+        }
+
         @GetMapping("/too-many")
         void tooMany() {
             throw new TooManyRequestsException("Too many failed login attempts for this account, try again later",
@@ -76,6 +82,15 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.error").value("Service Unavailable"))
                 .andExpect(jsonPath("$.message").value("Share links cannot be changed right now, please retry"))
                 .andExpect(jsonPath("$.path").value("/unavailable"));
+    }
+
+    @Test
+    void serviceUnavailableWithAKnownWaitReportsItRoundedUp() throws Exception {
+        mockMvc.perform(get("/hashing-busy"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "3"))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value("Too many sign-in requests are being processed, please retry"));
     }
 
     @Test
