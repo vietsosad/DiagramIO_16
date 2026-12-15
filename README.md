@@ -317,7 +317,7 @@ Các cấu hình so sánh (mỗi cấu hình là một tag, cấu hình bật/t�
 | C6, C7, C7z | `v2.6.1`, `v2.7-b7` | B7: mỗi phiên bản một bản sao `data` (C6) so với lưu theo nội dung, nén pglz (C7) hoặc LZ4 (C7z). WH sinh lịch sử 1.000 sơ đồ × 50 lần sửa rồi lưu, kèm khôi phục | [`b7`](bench/results/20261207-201055-b7/report.md) |
 | C7, C8, C8x3 | `v2.7.1`, `v2.8-b8` | B8: 20 và 50 người cùng sửa một sơ đồ (W4), đọc rồi PUT cả sơ đồ (C7) so với PATCH thao tác cộng WebSocket ở 1 (C8) hoặc 3 instance sau Nginx (C8x3) | [`b8`](bench/results/20261213-044756-b8/report.md) |
 | C0, Cf, Cf3h | `v2.0-m0`, `v2.8.1` | Lượt cuối: W1–W3 trên C0 và Cf (một instance). W4, W7 và W7r trên Cf3h (ba instance, heap 2 GiB mỗi instance) | [`final`](bench/results/20261213-135759-final/report.md) |
-| C5, C5c20, C5c10, C5c05, Cf3h | `v2.9-b5r`, `v2.8.1` | Sau pha 2: trần CPU cho BCrypt ở 0 / 0,20 / 0,10 / 0,05 số CPU trên W5 (QA-R1); đo lại W7r ở 300 req/s trên Cf3h | `b5r` (chờ chạy) |
+| C5, C5c20, C5c10, C5c05, Cf3h | `v2.9-b5r`, `v2.8.1` | Sau pha 2: trần CPU cho BCrypt ở 0 / 0,20 / 0,10 / 0,05 số CPU trên W5 (QA-R1); đo lại W7r ở 300 req/s trên Cf3h | `b5r` (tùy chọn, chưa chạy) |
 
 Kết quả B1, B2 (phiên `b12`, Kaggle Intel Xeon 2,20 GHz, khác máy của phiên M0 nên C0 cũng khác; chỉ so trong cùng phiên), chi tiết ở [docs/pha-2/ket-qua.md](docs/pha-2/ket-qua.md):
 
