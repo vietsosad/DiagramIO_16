@@ -668,7 +668,7 @@ Báo cáo kết quả trình bày mọi bài toán theo cùng một khung: kịc
 **Kết thúc**
 - [x] Lượt đo cuối C0 so với C-final trong cùng một phiên Kaggle: [`20261213-135759-final`](../bench/results/20261213-135759-final/report.md); kết quả tổng ở [ket-qua mục 13](pha-2/ket-qua.md#13-lượt-đo-tổng-cuối-c0--c-final), bảng QA cuối cùng ở [mục 5](pha-2/ket-qua.md#5-đánh-giá-theo-thuộc-tính-chất-lượng)
 - [x] `ket-qua.md`, các ADR liên quan, `kien-truc.md`, `luong-nghiep-vu.md`, `openapi.yaml`, README mục Pha 2 đã được rà soát, đồng bộ với phiên cuối
-- [x] Notebook Kaggle công khai, link trong [README mục 7](../README.md#7-pha-2-tiến-độ-và-kết-quả) và [ket-qua mục 2](pha-2/ket-qua.md#2-phiên-đo): [notebookb7 – Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output)
+- [x] Notebook Kaggle công khai, link trong [README mục 7](../README.md#7-các-thí-nghiệm-so-sánh) và [ket-qua mục 2](pha-2/ket-qua.md#2-phiên-đo): [notebookb7 – Output](https://www.kaggle.com/code/toannguyvn18/notebookb7/output)
 
 ## Phụ lục A. Mẫu ADR
 
