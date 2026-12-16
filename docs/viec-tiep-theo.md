@@ -85,7 +85,7 @@ cp .env.example .env                   # đổi mật khẩu, JWT_SECRET
 docker compose up -d --build           # PostgreSQL, Redis, app (cổng 8080), worker xuất sơ đồ
 ```
 
-Chi tiết cách chạy (từ IDE, nhiều instance sau Nginx, worker) ở [README mục 5](../README.md#5-cách-chạy). Chạy thử bộ đo trên máy (trong container Ubuntu, giống Kaggle) ở [bench/README mục 2](../bench/README.md#2-chạy-thử-trên-máy-docker). Lưu ý cho Windows:
+Chi tiết cách chạy (từ IDE, nhiều instance sau Nginx, worker) ở [README mục 9](../README.md#9-cách-chạy). Chạy thử bộ đo trên máy (trong container Ubuntu, giống Kaggle) ở [bench/README mục 2](../bench/README.md#2-chạy-thử-trên-máy-docker). Lưu ý cho Windows:
 
 - Đặt `export MSYS_NO_PATHCONV=1` trước các lệnh `docker exec ... /repo/...` trong Git Bash, nếu không đường dẫn bị đổi thành đường dẫn Windows.
 - Container không phân giải được tên miền thì thêm `--dns 1.1.1.1` vào `docker run`.
