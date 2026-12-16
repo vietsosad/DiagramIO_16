@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" role="img" aria-labelledby="title source" font-family="system-ui,Segoe UI,sans-serif" fill="#172837">
+<title id="title">W2 · Độ trễ khi tăng tải</title>
+<desc id="source">Nguồn  bench/results/20261213-135759-final · k6-summary.json theo từng bậc tải</desc>
+<rect width="100%" height="100%" fill="#f8fbfd"/>
+<text x="38" y="44" font-size="28" text-anchor="start" font-weight="700">W2 · Độ trễ khi tăng tải</text>
+<text x="38" y="76" font-size="16" text-anchor="start" font-weight="400">Hai cấu hình 1 instance chạy xen kẽ trên cùng máy Kaggle. Chỉ vẽ các bậc có quan sát.</text>
+<text x="42" y="105" font-size="16" text-anchor="start" font-weight="400">p95 (ms, thang log)</text>
+<line x1="100" y1="371" x2="910" y2="371" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="376" font-size="15" text-anchor="end" font-weight="400">10</text>
+<line x1="100" y1="337.586" x2="910" y2="337.586" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="342.586" font-size="15" text-anchor="end" font-weight="400">20</text>
+<line x1="100" y1="293.414" x2="910" y2="293.414" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="298.414" font-size="15" text-anchor="end" font-weight="400">50</text>
+<line x1="100" y1="260" x2="910" y2="260" stroke="#172837" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="86" y="265" font-size="15" text-anchor="end" font-weight="400">100</text>
+<line x1="100" y1="226.586" x2="910" y2="226.586" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="231.586" font-size="15" text-anchor="end" font-weight="400">200</text>
+<line x1="100" y1="182.414" x2="910" y2="182.414" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="187.414" font-size="15" text-anchor="end" font-weight="400">500</text>
+<line x1="100" y1="149" x2="910" y2="149" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="86" y="154" font-size="15" text-anchor="end" font-weight="400">1000</text>
+<text x="912" y="253" font-size="14" text-anchor="start" font-weight="400">SLO</text>
+<text x="100" y="397" font-size="15" text-anchor="middle" font-weight="400">100</text>
+<text x="190" y="397" font-size="15" text-anchor="middle" font-weight="400">200</text>
+<text x="280" y="397" font-size="15" text-anchor="middle" font-weight="400">300</text>
+<text x="370" y="397" font-size="15" text-anchor="middle" font-weight="400">400</text>
+<text x="460" y="397" font-size="15" text-anchor="middle" font-weight="400">500</text>
+<text x="550" y="397" font-size="15" text-anchor="middle" font-weight="400">600</text>
+<text x="640" y="397" font-size="15" text-anchor="middle" font-weight="400">700</text>
+<text x="730" y="397" font-size="15" text-anchor="middle" font-weight="400">800</text>
+<text x="820" y="397" font-size="15" text-anchor="middle" font-weight="400">900</text>
+<text x="910" y="397" font-size="15" text-anchor="middle" font-weight="400">1000</text>
+<text x="505" y="422" font-size="17" text-anchor="middle" font-weight="400">Tốc độ yêu cầu (req/s)</text>
+<line x1="100" y1="295.559" x2="190" y2="275.395" stroke="#954b0e" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="190" y1="275.395" x2="280" y2="147.853" stroke="#954b0e" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="100" cy="295.559" r="4" fill="#954b0e" stroke="#954b0e" stroke-width="2"/>
+<circle cx="190" cy="275.395" r="4" fill="#954b0e" stroke="#954b0e" stroke-width="2"/>
+<circle cx="280" cy="147.853" r="4" fill="#954b0e" stroke="#954b0e" stroke-width="2"/>
+<line x1="100" y1="292.743" x2="190" y2="273.409" stroke="#954b0e" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="190" y1="273.409" x2="280" y2="144.665" stroke="#954b0e" stroke-width="2.5" stroke-dasharray="7 5"/>
+<circle cx="100" cy="292.743" r="4" fill="#f8fbfd" stroke="#954b0e" stroke-width="2"/>
+<circle cx="190" cy="273.409" r="4" fill="#f8fbfd" stroke="#954b0e" stroke-width="2"/>
+<circle cx="280" cy="144.665" r="4" fill="#f8fbfd" stroke="#954b0e" stroke-width="2"/>
+<line x1="112" y1="460" x2="140" y2="460" stroke="#954b0e" stroke-width="4" stroke-dasharray="none"/>
+<text x="150" y="466" font-size="17" text-anchor="start" font-weight="400">Pha 1 đo lại (C0)</text>
+<line x1="100" y1="369.371" x2="190" y2="358.508" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="190" y1="358.508" x2="280" y2="352.314" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="280" y1="352.314" x2="370" y2="339.881" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="370" y1="339.881" x2="460" y2="291.88" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="460" y1="291.88" x2="550" y2="264.375" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="550" y1="264.375" x2="640" y2="245.499" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="640" y1="245.499" x2="730" y2="211.98" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="730" y1="211.98" x2="820" y2="154.867" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="820" y1="154.867" x2="910" y2="143.082" stroke="#165a92" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="100" cy="369.371" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="190" cy="358.508" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="280" cy="352.314" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="370" cy="339.881" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="460" cy="291.88" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="550" cy="264.375" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="640" cy="245.499" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="730" cy="211.98" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="820" cy="154.867" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<circle cx="910" cy="143.082" r="4" fill="#165a92" stroke="#165a92" stroke-width="2"/>
+<line x1="100" y1="367.243" x2="190" y2="361.314" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="190" y1="361.314" x2="280" y2="195.572" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="280" y1="195.572" x2="370" y2="307.645" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="370" y1="307.645" x2="460" y2="290.545" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="460" y1="290.545" x2="550" y2="243.161" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="550" y1="243.161" x2="640" y2="212.021" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="640" y1="212.021" x2="730" y2="190.516" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<line x1="730" y1="190.516" x2="820" y2="143.24" stroke="#165a92" stroke-width="2.5" stroke-dasharray="7 5"/>
+<circle cx="100" cy="367.243" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="190" cy="361.314" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="280" cy="195.572" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="370" cy="307.645" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="460" cy="290.545" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="550" cy="243.161" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="640" cy="212.021" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="730" cy="190.516" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<circle cx="820" cy="143.24" r="4" fill="#f8fbfd" stroke="#165a92" stroke-width="2"/>
+<line x1="370" y1="460" x2="398" y2="460" stroke="#165a92" stroke-width="4" stroke-dasharray="none"/>
+<text x="408" y="466" font-size="17" text-anchor="start" font-weight="400">Pha 2 (Cf)</text>
+<line x1="625" y1="460" x2="655" y2="460" stroke="#172837" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="665" y="466" font-size="17" text-anchor="start" font-weight="400">Lần 2 (nét đứt)</text>
+<text x="38" y="496" font-size="14" text-anchor="start" font-weight="400">Nguồn  bench/results/20261213-135759-final · k6-summary.json theo từng bậc tải</text>
+</svg>
