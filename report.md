@@ -266,7 +266,7 @@ Hai cấu hình dùng cùng jar. P95 được tổng hợp theo các ô 10 giây
 
 **Vấn đề:** export PNG là chức năng bổ sung pha 2. Nếu render ngay trong request HTTP, nhiều ảnh lớn cùng lúc giữ nhiều bộ nhớ và CPU của API. Đối chứng đồng bộ trong phiên b6 đã làm API hết heap 2 GB.
 
-**Giải pháp:** Queue-Based Load Leveling và Async Request–Reply. API tạo job và lưu ảnh chụp nội dung tại thời điểm yêu cầu vào PostgreSQL, trả HTTP 202 cùng địa chỉ tra trạng thái. Worker có heap riêng, nhận job bằng `FOR UPDATE SKIP LOCKED`, render ngoài transaction nhận việc, rồi lưu kết quả. Lease 60 giây cho phép worker khác nhận lại job nếu worker cũ chết; số lần claim ngăn worker cũ ghi kết quả muộn. LISTEN/NOTIFY đánh thức worker, polling là đường dự phòng. API kiểm lại quyền khi xem job/tải file.
+**Giải pháp:** Queue-Based Load Leveling và Async Request–Reply. API tạo job và lưu ảnh chụp nội dung tại thời điểm yêu cầu vào PostgreSQL, trả HTTP 202 cùng địa chỉ tra trạng thái. Worker có heap riêng, nhận job bằng `FOR UPDATE SKIP LOCKED`, render ngoài transaction nhận việc, rồi lưu kết quả. Khi lease 60 giây hết hạn, worker khác có thể nhận lại job và tăng số lần thử (`attempts`). PostgreSQL chỉ nhận kết quả nếu số lần thử vẫn khớp và job còn ở trạng thái `running`. LISTEN/NOTIFY đánh thức worker, polling là đường dự phòng. API kiểm lại quyền khi xem job/tải file.
 
 ```mermaid
 sequenceDiagram
@@ -309,8 +309,11 @@ W6k: dừng worker đang render, worker còn lại nhận lại job hết lease;
 flowchart LR
  V1[Version 1] --> H1[Nội dung A]
  V2[Version 2] --> H2[Nội dung B]
- V3[Version 3 - khôi phục A] --> H1
+ V3[Version 3 - sao lưu trước khi khôi phục] --> H2
+ D[Sơ đồ hiện tại sau khi khôi phục] --> H1
 ```
+
+Khi sơ đồ đang ở B và người dùng khôi phục A, hệ thống tạo Version 3 để sao lưu B rồi chép A vào sơ đồ hiện tại. Nếu người dùng lưu thêm một snapshot, phiên bản mới sẽ dùng lại khối nội dung A.
 
 | WH – 1.000 sơ đồ, 50 vòng sửa khoảng 2% node, khôi phục mỗi 5 vòng | Dung lượng lịch sử tăng thêm |
 |---|---:|
@@ -335,13 +338,15 @@ So sánh C0 (baseline pha 1 chạy lại) với Cf (pha 2, một API sau Nginx c
 | W2 tăng tải | Sức chứa lượt 1 | 200 req/s | **600 req/s** |
 | W2 tăng tải | Sức chứa lượt 2 | 200 req/s | **200 req/s** |
 | W2 đặt 400 req/s | Throughput thực tế | 264 req/s | **400 req/s (+52%)** |
-| W2 đặt 400 req/s | P95 | 5.644 ms | **25,4 ms** |
+| W2 đặt 400 req/s | P95 | 5.644 ms (C0 quá tải) | **25,4 ms** |
 | W2 đặt 400 req/s | SQL/request | 2,14 | **0,64 (−70%)** |
 | W2 đặt 400 req/s | Khối PostgreSQL/request | 864 | **113 (−87%)** |
 | W3 sơ đồ lớn, 20 req/s | P95 mọi thao tác | 171,5 ms | **117,9 ms (−31%)** |
 | W3 sơ đồ lớn | P95 lưu phiên bản | 161,7 ms | **50,9 ms (−69%)** |
 | W1 thiên ghi, 50 VU | Throughput | 909 req/s | 929 req/s (+2%) |
 | W1 thiên ghi | P95 | 127,7 ms | 119,5 ms (−6%) |
+
+Ở tải đặt 400 req/s, C0 chỉ hoàn tất khoảng 264 req/s nên P95 phản ánh thời gian xếp hàng khi quá tải. Phép đo này cho thấy Cf theo kịp tải. Biểu đồ tăng tải bên dưới dùng để so sức chứa theo cùng ngưỡng SLO.
 
 ![Toàn hệ thống – tải 400 req/s](docs/images/presentation-final.svg)
 
@@ -462,7 +467,7 @@ PowerShell: dùng `./mvnw.cmd` và đặt đối số `-Dtest=...` trong dấu n
 | Ba API có phải microservices? | Không, cùng mã, domain và DB. Mục tiêu chính ở đây là dự phòng tiến trình. |
 | Tại sao B8 không dùng CRDT? | Server có thể sắp thứ tự thao tác trực tuyến; CRDT/OT phù hợp hơn với yêu cầu offline/hợp nhất phức tạp nhưng tăng chi phí triển khai. |
 | Nếu mất sự kiện WebSocket? | Client lấy log theo version; nếu thiếu lịch sử thì tải lại khi nhận 410. |
-| Worker cũ hoàn tất sau khi lease hết? | Số lần claim phải khớp khi ghi kết quả, nên worker đã mất quyền không thể ghi đè kết quả mới. |
+| Worker cũ hoàn tất sau khi lease hết? | Nếu job vẫn `running` và chưa được nhận lại, worker cũ vẫn có thể ghi kết quả. Khi worker khác nhận lại job, số lần thử tăng nên kết quả của lượt cũ bị từ chối. |
 | Vì sao giảm 15% chứ không phải 50% dung lượng? | Hash nguyên khối chỉ gộp nội dung giống hệt; các lần sửa nhỏ vẫn tạo bản mới. |
 | Có thể khẳng định hệ thống chịu được 800 req/s không? | Chỉ trong phép đo riêng B1; final đạt 600 và 200 theo hai lượt, cần đo thêm để xác định mức ổn định. |
 
