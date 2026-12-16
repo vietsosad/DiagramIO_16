@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="373" viewBox="0 0 980 373" role="img" aria-labelledby="title source" font-family="system-ui,Segoe UI,sans-serif" fill="#172837">
+<title id="title">W4 · 20 người cùng sửa một sơ đồ</title>
+<desc id="source">Nguồn  bench/results/20261213-044756-b8 · k6-summary.json của W4</desc>
+<rect width="100%" height="100%" fill="#f8fbfd"/>
+<text x="38" y="44" font-size="28" text-anchor="start" font-weight="700">W4 · 20 người cùng sửa một sơ đồ</text>
+<text x="38" y="76" font-size="16" text-anchor="start" font-weight="400">Hai cấu hình 1 instance. Mỗi người sửa một node. Trung vị của hai lượt đo cho mỗi cấu hình.</text>
+<text x="42" y="125" font-size="18" text-anchor="start" font-weight="700">HTTP 409 (% số lần ghi)</text>
+<line x1="42" y1="149" x2="42" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="42" y="317" font-size="14" text-anchor="middle" font-weight="400">0</text>
+<line x1="132" y1="149" x2="132" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="132" y="317" font-size="14" text-anchor="middle" font-weight="400">25</text>
+<line x1="222" y1="149" x2="222" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="222" y="317" font-size="14" text-anchor="middle" font-weight="400">50</text>
+<line x1="312" y1="149" x2="312" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="312" y="317" font-size="14" text-anchor="middle" font-weight="400">75</text>
+<line x1="402" y1="149" x2="402" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="402" y="317" font-size="14" text-anchor="middle" font-weight="400">100</text>
+<text x="42" y="171" font-size="15" text-anchor="start" font-weight="400">Trước B8 · PUT</text>
+<rect x="42" y="176" width="317.984" height="24" rx="3" fill="#954b0e"/>
+<text x="366.984" y="194" font-size="15" text-anchor="start" font-weight="700">88,3%</text>
+<text x="42" y="241" font-size="15" text-anchor="start" font-weight="400">Sau B8 · PATCH + STOMP</text>
+<text x="49" y="264" font-size="15" text-anchor="start" font-weight="700">0,0%</text>
+<text x="526" y="125" font-size="18" text-anchor="start" font-weight="700">p95 lan truyền (ms)</text>
+<line x1="526" y1="149" x2="526" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="526" y="317" font-size="14" text-anchor="middle" font-weight="400">0</text>
+<line x1="646" y1="149" x2="646" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="646" y="317" font-size="14" text-anchor="middle" font-weight="400">1000</text>
+<line x1="766" y1="149" x2="766" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="766" y="317" font-size="14" text-anchor="middle" font-weight="400">2000</text>
+<line x1="886" y1="149" x2="886" y2="293" stroke="#d4dfe7" stroke-width="1" stroke-dasharray="none"/>
+<text x="886" y="317" font-size="14" text-anchor="middle" font-weight="400">3000</text>
+<line x1="550" y1="149" x2="550" y2="293" stroke="#172837" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="556" y="148" font-size="13" text-anchor="start" font-weight="400">SLO 200 ms</text>
+<text x="526" y="171" font-size="15" text-anchor="start" font-weight="400">Trước B8 · PUT</text>
+<rect x="526" y="176" width="322.257" height="24" rx="3" fill="#954b0e"/>
+<text x="855.257" y="194" font-size="15" text-anchor="start" font-weight="700">2.685</text>
+<text x="526" y="241" font-size="15" text-anchor="start" font-weight="400">Sau B8 · PATCH + STOMP</text>
+<rect x="526" y="246" width="8.22" height="24" rx="3" fill="#165a92"/>
+<text x="541.22" y="264" font-size="15" text-anchor="start" font-weight="700">68</text>
+<text x="38" y="349" font-size="14" text-anchor="start" font-weight="400">Nguồn  bench/results/20261213-044756-b8 · k6-summary.json của W4</text>
+</svg>
