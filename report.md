@@ -176,6 +176,13 @@ flowchart LR
 
 **Kết luận:** đạt mục tiêu W7 (lỗi dưới 1%, ổn định dưới 10 giây). Không có phép đo W7 định lượng trên C0; hạn chế của pha 1 được xác định từ topology. Chạy nhiều JVM trên cùng máy không tạo thêm CPU, lại chia heap và phát sinh JIT/GC/cache riêng. B4 tăng tính sẵn sàng khi lỗi tiến trình nhưng **chưa chứng minh tăng thông lượng**. PostgreSQL và Nginx vẫn là điểm lỗi chung. Không khẳng định restart hoàn toàn không gián đoạn chỉ vì chưa thấy 5xx.
 
+**Demo chạy thật** (máy dev, 2 API sau Nginx): một vòng lặp gọi API qua Nginx mỗi 0,3 giây, trong lúc dừng một API rồi bật lại.
+
+![Demo B4 – dừng một API](docs/pha-2/demo-anh/b4-tat-mot-instance.png)
+
+- **Kết quả:** 27/27 request trả 200. API bị dừng tắt êm trong dưới 1 giây; request rơi đúng lúc nó đang tắt được Nginx gửi lại sang API còn lại.
+- **Ý nghĩa:** người dùng không thấy gián đoạn khi một API dừng, vì API không giữ trạng thái riêng (JWT tự kiểm tra được, cache dùng chung trên Redis). Demo dừng có kế hoạch (SIGTERM) và chỉ gọi GET; W7 dừng đột ngột dưới tải có POST, nên vẫn mất 1–2 POST đang xử lý dở mà Nginx không được phép gửi lại.
+
 [ADR B4](docs/adr/0006-mo-rong-ngang-san-sang.md) · [Nginx](deploy/nginx/server.conf) · [Rolling restart](deploy/rolling-restart.sh) · [Timeline W7](bench/results/20261213-135759-final/charts/incident_Cf3h_w7_fixed400_r1.png) · [Timeline W7r](bench/results/20261213-135759-final/charts/incident_Cf3h_w7r_fixed400_r1.png) · [Đo b4](bench/results/20261128-050730-b4/report.md)
 
 ## 6. B8 – Cộng tác chỉnh sửa sơ đồ
@@ -228,6 +235,13 @@ Kết quả gồm cả hành vi client (retry, polling và đọc lại); k6 c�
 
 **Đánh đổi:** server vẫn đọc/ghi toàn bộ JSON và khóa một dòng cho mỗi batch. Một sơ đồ rất nóng vẫn bị giới hạn bởi ghi tuần tự. Thêm API có thể phục vụ nhiều sơ đồ khác nhau, không loại bỏ giới hạn này. Không khẳng định mọi chỉnh sửa cùng node đều được hợp nhất không xung đột.
 
+**Demo chạy thật:** sơ đồ ở version 2 có bảng User và Order; A và B cùng gửi thao tác dựa trên version 2.
+
+![Demo B8 – hai người cùng sửa](docs/pha-2/demo-anh/b8-hai-nguoi-cung-sua.png)
+
+- **Kết quả:** PATCH của A (đổi tên User thành Customer) trả 200, version 3. PATCH của B (kéo Order xuống), vẫn dựa trên version 2, trả 200, version 4. PUT toàn sơ đồ với version 2 (cách pha 1) trả 409.
+- **Ý nghĩa:** xung đột được xét theo từng phần tử thay vì cả tài liệu, nên hai người sửa hai bảng khác nhau đều thành công. PUT vẫn giữ optimistic locking, nên không ghi đè mất thay đổi của người khác.
+
 [ADR B8](docs/adr/0010-cong-tac-theo-thao-tac.md) · [CollaborationService](src/main/java/com/diagramio/domain/collab/CollaborationService.java) · [EventSequencer](src/main/java/com/diagramio/infrastructure/collab/EventSequencer.java) · [CSV b8](bench/results/20261213-044756-b8/summary.csv) · [Test thứ tự](src/test/java/com/diagramio/e2e/CollaborationOrderingE2eTest.java)
 
 ## 7. B5 – Bảo vệ hệ thống khi tải đăng nhập tăng
@@ -259,6 +273,13 @@ flowchart LR
 Hai cấu hình dùng cùng jar. P95 được tổng hợp theo các ô 10 giây và hai lượt đo; đối chứng tắt B5 không phát đủ tải đăng nhập dự kiến vì client phải chờ. Giải pháp bảo vệ API sơ đồ rất tốt so với đối chứng, nhưng P95 vẫn tăng khoảng 99% so với chính mức trước bão, chưa đạt mục tiêu tăng tối đa 20%.
 
 **Đánh đổi:** bulkhead 1 chỉ cho khoảng 21% lượt đăng nhập hợp lệ nhận HTTP 200; bulkhead 2 tăng lên khoảng 35% nhưng P95 API nền trong bão tăng lên 45,4 ms. Tùy chọn giới hạn ngân sách CPU BCrypt ở v2.9-b5r mặc định tắt và chưa có số đo Kaggle.
+
+**Demo chạy thật:** thử mật khẩu sai 6 lần liên tiếp cho một email không tồn tại.
+
+![Demo B5 – chống dò mật khẩu](docs/pha-2/demo-anh/b5-chong-do-mat-khau.png)
+
+- **Kết quả:** lần 1–5 trả 401, lần 6 trả 429 kèm `Retry-After: 180`.
+- **Ý nghĩa:** bộ đếm theo email nằm trên Redis nên dùng chung cho mọi API, gửi sang API khác cũng không lách được. Lần bị chặn trả 429 trước khi băm mật khẩu nên không tốn CPU. Email không tồn tại bị đếm như email thật, nên không dò ra được email nào có tài khoản. Đây chính là con số 5 lần sai mỗi tài khoản trong bảng W5.
 
 [ADR B5](docs/adr/0007-bao-ve-dang-nhap.md) · [BoundedPasswordHasher](src/main/java/com/diagramio/infrastructure/security/BoundedPasswordHasher.java) · [AuthService](src/main/java/com/diagramio/domain/auth/AuthService.java) · [CSV b5](bench/results/20261201-131556-b5/summary.csv)
 
@@ -296,6 +317,13 @@ sequenceDiagram
 W6k: dừng worker đang render, worker còn lại nhận lại job hết lease; mỗi lượt hoàn thành đủ 30 file, job bị ảnh hưởng mất khoảng 62 giây.
 
 **Đánh đổi:** client phải chờ và kiểm tra trạng thái, database lưu job và dữ liệu tạm. Heap riêng không có nghĩa CPU riêng: P95 API nền vẫn tăng 64% so với trước đợt export. Đo lại b6r với một worker SCHED_IDLE (ưu tiên CPU rất thấp) tăng tổng hợp 29%, chỉ đạt ngưỡng một trong hai lượt; hai worker tăng 84%. Mục tiêu hoàn tất file đạt, mục tiêu tăng P95 không quá 20% chưa đạt ổn định. Chưa đo worker trên CPU riêng.
+
+**Demo chạy thật:** xuất PNG sơ đồ vừa sửa ở demo B8.
+
+![Demo B6 – xuất PNG qua hàng đợi](docs/pha-2/demo-anh/b6-xuat-file-qua-hang-doi.png)
+
+- **Kết quả:** API trả 202 ngay, kèm `Location` và `Retry-After: 1`. Worker vẽ xong sau 0,6 giây (`renderedVersion` 4). File tải về là PNG có cả thay đổi của A và B.
+- **Ý nghĩa:** API chỉ ghi job rồi trả lời; việc vẽ tốn CPU và bộ nhớ chạy ở worker riêng, nên không chiếm heap của API. Nội dung sơ đồ được chụp lại lúc yêu cầu, nên file đúng với version tại thời điểm bấm.
 
 [ADR B6](docs/adr/0008-xuat-so-do-bat-dong-bo.md) · [Worker](src/main/java/com/diagramio/infrastructure/export/ExportWorker.java) · [Repository job](src/main/java/com/diagramio/infrastructure/export/JdbcExportJobRepository.java) · [CSV b6](bench/results/20261205-132054-b6/summary.csv) · [CSV b6r](bench/results/20261214-124227-b6r/summary.csv)
 
@@ -440,6 +468,8 @@ So sánh C0 (baseline pha 1 chạy lại) với Cf (pha 2, một API sau Nginx c
 6. B7, kết quả tổng thể và các mục tiêu chưa đạt: trình bày ngắn nhưng minh bạch.
 
 ### Demo kỹ thuật
+
+Kết quả demo chạy thật đã chèn ngay trong mục 5–8 (ảnh ở `docs/pha-2/demo-anh/`). Kịch bản thao tác Swagger: [docs/pha-2/demo.md](docs/pha-2/demo.md).
 
 Chạy trước trên máy có Java 21 và Docker; Testcontainers tạo các thành phần cần thiết. Các lệnh Bash:
 
